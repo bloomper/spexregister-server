@@ -10,6 +10,8 @@ extend type Query {
     medlemskapSpexareByEmail(email: String!): MedlemskapSpexare
     "MEMBERSHIP. The spexare a Keycloak user is linked to, or null."
     medlemskapSpexareForUser(userId: ID!): MedlemskapSpexare
+    "MEMBERSHIP. Which spexare each of these Keycloak users is linked to; users without a spexare are left out. At most 2000."
+    medlemskapUserLinks(userIds: [ID!]!): [MedlemskapUserLink!]!
     "MEMBERSHIP. FGV memberships as Spexregister has them, oldest spexare first, for checking that the copy and Medlemskap agree."
     medlemskapFgvMemberships(after: ID, first: Int = 500): [MedlemskapMembership!]!
 }
@@ -55,4 +57,9 @@ type MedlemskapMembership {
     type: String!
     year: Int!
     lifetime: Boolean!
+}
+
+type MedlemskapUserLink {
+    userId: ID!
+    spexareId: ID!
 }
