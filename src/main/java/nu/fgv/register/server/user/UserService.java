@@ -894,6 +894,37 @@ public class UserService {
                 .members(first, max));
     }
 
+    /**
+     * The user of a Keycloak account, added when it is not one yet, in the initial state like a user added by the sync.
+     * Medlemskap links accounts that have no Spexregister role yet, which the sync would never add. The caller must be
+     * allowed to change users.
+     *
+     * @param externalId the Keycloak subject
+     * @return the user
+     * @throws ResourceNotFoundException when Keycloak has no such account
+     * @throws InternalErrorException    when Keycloak cannot be asked
+     */
+    public User findOrAddByExternalId(final String externalId) {
+        final Optional<User> existing = repository.findByExternalId(externalId);
+
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+        try {
+            keycloakAdminClient.realm(keycloakRealm).users().get(externalId).toRepresentation();
+        } catch (final NotFoundException _) {
+            throw new ResourceNotFoundException(User.class, externalId);
+        } catch (final Exception e) {
+            log.error("Error while retrieving user info from Keycloak for external id {}", externalId, e);
+            throw new InternalErrorException("Error while communicating with Keycloak");
+        }
+
+        final User user = repository.save(USER_MAPPER.toModel(externalId, getUserInitialState()));
+
+        log.info("Added user {} from Keycloak to be linked to a spexare", externalId);
+        return user;
+    }
+
     private void addSyncedUser(final String externalId) {
         final User user = repository.save(USER_MAPPER.toModel(externalId, getUserInitialState()));
 

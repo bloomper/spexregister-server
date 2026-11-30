@@ -23,6 +23,7 @@ import nu.fgv.register.server.spexare.address.AddressCreateDto;
 import nu.fgv.register.server.spexare.address.AddressService;
 import nu.fgv.register.server.util.security.SecurityUtil;
 import nu.fgv.register.server.user.UserRepository;
+import nu.fgv.register.server.user.UserService;
 import nu.fgv.register.server.util.error.ResourceAlreadyExistsException;
 import nu.fgv.register.server.util.error.ResourceNotFoundException;
 import org.jspecify.annotations.Nullable;
@@ -65,14 +66,17 @@ public class MedlemskapGraphqlApi {
 
     private final JdbcClient jdbc;
     private final UserRepository userRepository;
+    private final UserService userService;
     private final SpexareRepository spexareRepository;
     private final SpexareService spexareService;
     private final AddressService addressService;
 
-    public MedlemskapGraphqlApi(final JdbcClient jdbc, final UserRepository userRepository, final SpexareRepository spexareRepository,
+    public MedlemskapGraphqlApi(final JdbcClient jdbc, final UserRepository userRepository, final UserService userService,
+                                final SpexareRepository spexareRepository,
                                 final SpexareService spexareService, final AddressService addressService) {
         this.jdbc = jdbc;
         this.userRepository = userRepository;
+        this.userService = userService;
         this.spexareRepository = spexareRepository;
         this.spexareService = spexareService;
         this.addressService = addressService;
@@ -157,19 +161,42 @@ public class MedlemskapGraphqlApi {
                 .param("user", userId).query((rs, _) -> spexare(rs)).optional().orElse(null);
     }
 
+    public record UserLink(String userId, UUID spexareId) {
+    }
+
+    /**
+     * Which spexare each user is linked to, for Medlemskap's check of who has paid (fgv-membership-spec, 5.14).
+     */
+    @QueryMapping
+    @Transactional(readOnly = true)
+    public List<UserLink> medlemskapUserLinks(@Argument final List<String> userIds) {
+        if (userIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT u.external_id, s.uuid FROM user u JOIN spexare s ON s.id = u.spexare_id WHERE u.external_id IN (:users)")
+                .param("users", userIds.stream().limit(MAX_IDS).toList())
+                .query((rs, _) -> new UserLink(rs.getString("external_id"), UUID.fromString(rs.getString("uuid"))))
+                .list();
+    }
+
     @MutationMapping
     @Transactional
     public Spexare medlemskapLinkUser(@Argument final String userId, @Argument final UUID spexareId) {
-        final var user = userRepository.findByExternalId(userId)
-                .orElseThrow(() -> new ResourceNotFoundException(nu.fgv.register.server.user.User.class, userId));
-        final var spexare = spexareRepository.findByUuid0(spexareId)
-                .orElseThrow(() -> new ResourceNotFoundException(nu.fgv.register.server.spexare.Spexare.class, spexareId));
+        // The repositories let only administrators change users, so the link is made as Medlemskap, whose MEMBERSHIP
+        // role is checked above
+        SecurityUtil.runAs("medlemskap", () -> {
+            final var spexare = spexareRepository.findByUuid0(spexareId)
+                    .orElseThrow(() -> new ResourceNotFoundException(nu.fgv.register.server.spexare.Spexare.class, spexareId));
 
-        if (spexare.getUser() != null && !spexare.getUser().equals(user)) {
-            throw new ResourceAlreadyExistsException(nu.fgv.register.server.spexare.Spexare.class, spexareId);
-        }
-        user.setSpexare(spexare);
-        userRepository.save(user);
+            // An applicant in Medlemskap has no Spexregister role yet, so the user sync has not added them
+            final var user = userService.findOrAddByExternalId(userId);
+
+            if (spexare.getUser() != null && !spexare.getUser().equals(user)) {
+                throw new ResourceAlreadyExistsException(nu.fgv.register.server.spexare.Spexare.class, spexareId);
+            }
+            user.setSpexare(spexare);
+            userRepository.save(user);
+        });
         return medlemskapSpexareByIds(List.of(spexareId)).getFirst();
     }
 

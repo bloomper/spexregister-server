@@ -6,7 +6,9 @@ import nu.fgv.register.server.util.AbstractIntegrationTest;
 import nu.fgv.register.server.util.security.SecurityUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import jakarta.ws.rs.core.Response;
 import org.keycloak.admin.client.Keycloak;
+import org.keycloak.representations.idm.UserRepresentation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
@@ -182,6 +184,43 @@ class MedlemskapIntegrationTest extends AbstractIntegrationTest {
         assertThat(jdbcClient.sql("SELECT COUNT(*) FROM spexare").query(Long.class).single()).isEqualTo(1);
         assertThat(jdbcClient.sql("SELECT published FROM spexare WHERE uuid = :u").param("u", id).query(Boolean.class).single()).isFalse();
         assertThat(jdbcClient.sql("SELECT created_by FROM spexare WHERE uuid = :u").param("u", id).query(String.class).single()).isNotBlank();
+    }
+
+    @Test
+    void should_link_an_applicant_who_has_no_spexregister_role_and_refuse_an_unknown_account() {
+        final UUID greta = spexare("Greta", "Garbo", null);
+        final UserRepresentation applicant = new UserRepresentation();
+
+        applicant.setEmail("applicant@example.org");
+        applicant.setEnabled(true);
+
+        final String userId;
+
+        try (final Response response = keycloakAdminClient.realm(keycloakRealm).users().create(applicant)) {
+            final String location = response.getLocation().getPath();
+
+            userId = location.substring(location.lastIndexOf('/') + 1);
+        }
+
+        final String link = "mutation($u: ID!, $s: ID!) { medlemskapLinkUser(userId: $u, spexareId: $s) { id } }";
+
+        try {
+            graphQl(membershipToken()).document(link).variable("u", userId).variable("s", greta).execute().errors().verify()
+                    .path("medlemskapLinkUser.id").entity(String.class).isEqualTo(greta.toString());
+            assertThat(jdbcClient.sql("SELECT s.uuid FROM user u JOIN spexare s ON s.id = u.spexare_id WHERE u.external_id = :u")
+                    .param("u", userId).query(String.class).single()).isEqualTo(greta.toString());
+
+            graphQl(membershipToken()).document(link).variable("u", UUID.randomUUID().toString()).variable("s", greta).execute()
+                    .errors().satisfy(errors -> assertThat(errors).hasSize(1));
+
+            // Medlemskap asks for many users at once which spexare they are linked to
+            graphQl(membershipToken()).document("query($u: [ID!]!) { medlemskapUserLinks(userIds: $u) { userId spexareId } }")
+                    .variable("u", List.of(userId, UUID.randomUUID().toString())).execute().errors().verify()
+                    .path("medlemskapUserLinks").entityList(Object.class).hasSize(1)
+                    .path("medlemskapUserLinks[0].spexareId").entity(String.class).isEqualTo(greta.toString());
+        } finally {
+            jdbcClient.sql("DELETE FROM user WHERE external_id = :u").param("u", userId).update();
+        }
     }
 
     @Test
