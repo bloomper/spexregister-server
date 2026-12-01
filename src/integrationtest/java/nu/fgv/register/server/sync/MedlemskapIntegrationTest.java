@@ -238,7 +238,7 @@ class MedlemskapIntegrationTest extends AbstractIntegrationTest {
 
         SecurityUtil.runAsSystem(() -> spexareService.deleteById(spexare));
 
-        // The test profile does not talk to Medlemskap (spexregister.medlemskap.enabled=false), so nothing is kept or sent
+        // The test profile does not talk to Medlemskap (spexregister.membership.enabled=false), so nothing is kept or sent
         assertThat(jdbcClient.sql("SELECT COUNT(*) FROM spexare WHERE uuid = :u").param("u", spexare.toString()).query(Long.class).single()).isZero();
         assertThat(notifier.sendPending()).isZero();
     }

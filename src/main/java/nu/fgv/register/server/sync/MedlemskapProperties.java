@@ -22,7 +22,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 import java.util.List;
 
 /**
- * Where Medlemskap is, and whether to sync from it ({@code spexregister.medlemskap.*}).
+ * Where Medlemskap is, and whether to sync from it ({@code spexregister.membership.*}).
  *
  * @param enabled       whether to pull Medlemskap's membership feed and tell it about deleted spexare
  * @param graphqlUrl    Medlemskap's GraphQL API, e.g. {@code http://membership-api:8080/api/graphql}
@@ -33,7 +33,7 @@ import java.util.List;
  * @author Anders Jacobsson
  * @since 2.0
  */
-@ConfigurationProperties(prefix = "spexregister.medlemskap")
+@ConfigurationProperties(prefix = "spexregister.membership")
 public record MedlemskapProperties(boolean enabled, String graphqlUrl, String apiUrl, String webUrl,
                                    @DefaultValue("FGV") List<String> internalTypes) {
 

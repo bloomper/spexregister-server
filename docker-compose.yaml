@@ -48,8 +48,8 @@ services:
       API_SEED_AUDIT_DATA: ${API_SEED_AUDIT_DATA:-false}
       API_IMPORT_SAMPLE_DATA: ${API_IMPORT_SAMPLE_DATA:-false}
       API_SPEXIPEDIA_GRAPHQL_URL: http://spexipedia-api:8080/api/graphql
-      API_MEDLEMSKAP_GRAPHQL_URL: http://membership-api:8080/api/graphql
-      API_MEDLEMSKAP_API_URL: http://membership-api:8080
+      API_MEMBERSHIP_GRAPHQL_URL: http://membership-api:8080/api/graphql
+      API_MEMBERSHIP_API_URL: http://membership-api:8080
       SPRING_MAIL_HOST: mailpit
       SPRING_MAIL_PORT: 1025
       MAIL_FROM: noreply@fgv.local.nu
