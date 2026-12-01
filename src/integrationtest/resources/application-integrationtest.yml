@@ -67,7 +67,7 @@ spexregister.spexipedia:
 
 # FGV memberships come from Medlemskap: tests make them through the sync's own apply step, and the sync tests stub the
 # feed; no scheduled pulls, and nobody is told about deleted spexare
-spexregister.medlemskap:
+spexregister.membership:
   enabled: false
   graphql-url: http://localhost:1/api/graphql
   api-url: http://localhost:1

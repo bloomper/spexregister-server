@@ -80,8 +80,8 @@ public class MembershipSyncService {
         this.typeRepository = typeRepository;
     }
 
-    @Scheduled(cron = "${spexregister.jobs.sync-medlemskap.cron-expression}")
-    @SchedulerLock(name = "sync-medlemskap", lockAtMostFor = "PT10M")
+    @Scheduled(cron = "${spexregister.jobs.sync-membership.cron-expression}")
+    @SchedulerLock(name = "sync-membership", lockAtMostFor = "PT10M")
     void scheduled() {
         if (properties.enabled()) {
             pull(false);

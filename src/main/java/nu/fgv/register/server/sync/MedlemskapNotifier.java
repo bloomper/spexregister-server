@@ -71,8 +71,8 @@ public class MedlemskapNotifier {
         sendPending();
     }
 
-    @Scheduled(cron = "${spexregister.jobs.notify-medlemskap.cron-expression}")
-    @SchedulerLock(name = "notify-medlemskap", lockAtMostFor = "PT10M")
+    @Scheduled(cron = "${spexregister.jobs.notify-membership.cron-expression}")
+    @SchedulerLock(name = "notify-membership", lockAtMostFor = "PT10M")
     void retry() {
         sendPending();
     }
