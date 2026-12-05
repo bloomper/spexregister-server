@@ -65,6 +65,10 @@ spring:
       enabled: true
   reactor:
     context-propagation: auto
+  mvc:
+    async:
+      # GraphQL calls are async; the default (30 s) answers 503 to a long call such as an import batch
+      request-timeout: ${SPRING_MVC_ASYNC_REQUEST_TIMEOUT:10m}
   graphql:
     schema:
       printer:
