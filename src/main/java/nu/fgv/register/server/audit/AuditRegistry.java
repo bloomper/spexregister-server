@@ -60,6 +60,7 @@ import nu.fgv.register.server.user.state.State;
 import nu.fgv.register.server.user.state.StateRepository;
 import nu.fgv.register.server.util.error.BadRequestException;
 import org.hibernate.Hibernate;
+import org.hibernate.proxy.HibernateProxy;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Component;
@@ -242,7 +243,7 @@ public class AuditRegistry {
      * @return how to name it in the history, or null when its type has no label
      */
     public @Nullable String labelFor(final Object entity) {
-        final AuditedEntityDescriptor descriptor = descriptors.get(typesByEntityName.get(Hibernate.getClass(entity).getName()));
+        final AuditedEntityDescriptor descriptor = descriptors.get(typesByEntityName.get(classOf(entity).getName()));
 
         if (descriptor == null || descriptor.label() == null) {
             return null;
@@ -251,8 +252,34 @@ public class AuditRegistry {
         try {
             return descriptor.label().apply(Hibernate.unproxy(entity));
         } catch (final RuntimeException e) {
+            // An Envers proxy whose target has no audit row at that revision, e.g. a row seeded by a migration:
+            // name it as it is now instead
+            return currentLabelFor(descriptor, entity);
+        }
+    }
+
+    private static @Nullable String currentLabelFor(final AuditedEntityDescriptor descriptor, final Object entity) {
+        if (!(entity instanceof HibernateProxy proxy) || descriptor.label() == null) {
             return null;
         }
+
+        try {
+            return descriptor.findCurrent()
+                    .apply(proxy.getHibernateLazyInitializer().getInternalIdentifier())
+                    .map(current -> descriptor.label().apply(Hibernate.unproxy(current)))
+                    .orElse(null);
+        } catch (final RuntimeException e) {
+            return null;
+        }
+    }
+
+    // The entity's class, read from a proxy without loading it
+    private static Class<?> classOf(final Object entity) {
+        if (entity instanceof HibernateProxy proxy) {
+            return proxy.getHibernateLazyInitializer().getPersistentClass();
+        }
+
+        return entity.getClass();
     }
 
     /**
