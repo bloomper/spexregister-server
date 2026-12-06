@@ -182,16 +182,35 @@ class SyncIntegrationTest extends AbstractIntegrationTest {
         final String token = spexipediaToken();
         final String query = """
                 query($ids: [ID!]!, $names: Boolean!) {
-                    spexipediaParticipants(spexIds: $ids, names: $names) { nickname name spexId taskIds characterIds }
+                    spexipediaParticipants(spexIds: $ids, names: $names) { nickname name firstName lastName spexId taskIds characterIds }
                 }""";
 
         graphQl(token).document(query).variable("ids", List.of(spex)).variable("names", false).execute().errors().verify()
                 .path("spexipediaParticipants[*].nickname").entityList(String.class).containsExactly("Basen")
                 .path("spexipediaParticipants[0].name").valueIsNull()
+                .path("spexipediaParticipants[0].firstName").valueIsNull()
+                .path("spexipediaParticipants[0].lastName").valueIsNull()
                 .path("spexipediaParticipants[0].taskIds[0]").entity(String.class).isEqualTo(actorTask.toString())
                 .path("spexipediaParticipants[0].characterIds[0]").entity(String.class).isEqualTo(character.toString());
         graphQl(token).document(query).variable("ids", List.of(spex)).variable("names", true).execute().errors().verify()
-                .path("spexipediaParticipants[0].name").entity(String.class).isEqualTo("Bertil Testsson");
+                .path("spexipediaParticipants[0].name").entity(String.class).isEqualTo("Bertil Testsson")
+                .path("spexipediaParticipants[0].firstName").entity(String.class).isEqualTo("Bertil")
+                .path("spexipediaParticipants[0].lastName").entity(String.class).isEqualTo("Testsson");
+        final String spexareQuery = """
+                query($ids: [ID!]!, $names: Boolean!) { spexipediaSpexare(ids: $ids, names: $names) { nickname name firstName lastName } }""";
+        final List<String> ids = graphQl(token).document("{ spexipediaSpexareSearch(q: \"bertil\") { id firstName lastName } }").execute()
+                .errors().verify()
+                .path("spexipediaSpexareSearch[0].firstName").entity(String.class).isEqualTo("Bertil")
+                .path("spexipediaSpexareSearch[0].lastName").entity(String.class).isEqualTo("Testsson")
+                .path("spexipediaSpexareSearch[*].id").entityList(String.class).get();
+
+        graphQl(token).document(spexareQuery).variable("ids", ids).variable("names", false).execute().errors().verify()
+                .path("spexipediaSpexare[0].nickname").entity(String.class).isEqualTo("Basen")
+                .path("spexipediaSpexare[0].firstName").valueIsNull()
+                .path("spexipediaSpexare[0].lastName").valueIsNull();
+        graphQl(token).document(spexareQuery).variable("ids", ids).variable("names", true).execute().errors().verify()
+                .path("spexipediaSpexare[0].firstName").entity(String.class).isEqualTo("Bertil")
+                .path("spexipediaSpexare[0].lastName").entity(String.class).isEqualTo("Testsson");
         graphQl(token).document("{ spexipediaSpexareSearch(q: \"greta\") { id } }").execute().errors().verify()
                 .path("spexipediaSpexareSearch").entityList(Object.class).hasSize(0);
         graphQl(obtainAdminAccessToken()).document(query).variable("ids", List.of(spex)).variable("names", true).execute()
