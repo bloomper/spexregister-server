@@ -158,6 +158,10 @@ operation::spexare-image-get[snippets='request-headers,path-parameters,http-requ
 [[image_update]]
 === Update
 
+The image is a PNG, JPEG, WebP, GIF, TIFF, HEIC/HEIF or SVG, read from its content.
+Browsers cannot show TIFF and HEIC/HEIF, so a TIFF is stored as PNG and a HEIC/HEIF as JPEG; the others are stored as they are.
+An SVG with scripts, event handlers, embedded documents, a DOCTYPE or references outside the image is `400 Bad Request`, and images are served with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`.
+
 !===
 |Requires authentication|Yes
 |Required roles

@@ -34,8 +34,6 @@ import nu.fgv.register.server.task.category.TaskCategory;
 import nu.fgv.register.server.task.category.TaskCategoryRepository;
 import nu.fgv.register.server.user.User;
 import nu.fgv.register.server.user.UserRepository;
-import nu.fgv.register.server.user.state.State;
-import nu.fgv.register.server.user.state.StateRepository;
 import nu.fgv.register.server.util.AbstractAuditable;
 import nu.fgv.register.server.util.AbstractGraphqlIntegrationTest;
 import nu.fgv.register.server.util.randomizer.RandomizerSupport;
@@ -82,7 +80,6 @@ class GraphGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
     private final TaskRepository taskRepository;
     private final TaskCategoryRepository taskCategoryRepository;
     private final UserRepository userRepository;
-    private final StateRepository stateRepository;
 
     @SuppressWarnings("SpringJavaInjectionPointsAutowiringInspection")
     @Autowired
@@ -98,7 +95,6 @@ class GraphGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
                                           final TaskRepository taskRepository,
                                           final TaskCategoryRepository taskCategoryRepository,
                                           final UserRepository userRepository,
-                                          final StateRepository stateRepository,
                                           final ObjectMapper objectMapper) {
         super(jdbcClient, keycloakAdminClient, keycloakClientId, objectMapper);
         this.spexareRepository = spexareRepository;
@@ -110,7 +106,6 @@ class GraphGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
         this.taskRepository = taskRepository;
         this.taskCategoryRepository = taskCategoryRepository;
         this.userRepository = userRepository;
-        this.stateRepository = stateRepository;
 
         final EasyRandomParameters parameters = RandomizerSupport.parameters();
 
@@ -168,7 +163,6 @@ class GraphGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
         final var user = new User();
 
         user.setExternalId(externalId);
-        user.setState(stateRepository.save(random.nextObject(State.class)));
         user.setSpexare(spexare);
 
         userRepository.save(user);

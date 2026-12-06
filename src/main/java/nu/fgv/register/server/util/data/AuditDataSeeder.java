@@ -60,8 +60,7 @@ public class AuditDataSeeder {
 
     private static final List<AuditedTable> TABLES = List.of(
             AuditedTable.of("nu.fgv.register.server.settings.Type", "type", "id, type, labels"),
-            AuditedTable.of("nu.fgv.register.server.user.state.State", "state", "id, labels, initial, enabled"),
-            AuditedTable.of("nu.fgv.register.server.user.User", "user", "id, uuid, external_id, state_id, spexare_id, spexare_auto_link"),
+            AuditedTable.of("nu.fgv.register.server.user.User", "user", "id, uuid, external_id, spexare_id, spexare_auto_link"),
             AuditedTable.of("nu.fgv.register.server.tag.Tag", "tag", "id, uuid, name")
                     .withHistory("name = LEFT(CONCAT('Preliminär ', name), 255)", "name = LEFT(CONCAT(name, ' (utkast)'), 255)"),
             AuditedTable.of("nu.fgv.register.server.news.News", "news", "id, uuid, visible_from, visible_to, subject, text, published")

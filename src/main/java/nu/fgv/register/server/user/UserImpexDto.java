@@ -58,34 +58,24 @@ public class UserImpexDto extends AbstractAuditableImpexDto<UserImpexDto> {
     @ExcelCell(header = "user.impex.email.columnName", position = 3)
     private String email;
 
-    @NotBlank(message = "{user.state.notEmpty}")
-    @JsonProperty("stateId")
-    @ExcelCell(header = "user.impex.state.id.columnName", position = 4, updatable = true, mandatory = true)
-    private String stateId;
-
-    @Nullable
-    @JsonProperty("stateLabel")
-    @ExcelCell(header = "user.impex.state.label.columnName", position = 5)
-    private String stateLabel;
-
     @Nullable
     @JsonProperty("spexareId")
-    @ExcelCell(header = "user.impex.spexare.id.columnName", position = 6, updatable = true)
+    @ExcelCell(header = "user.impex.spexare.id.columnName", position = 4, updatable = true)
     private UUID spexareId;
 
     @Nullable
     @JsonProperty("spexareFirstName")
-    @ExcelCell(header = "user.impex.spexare.firstName.columnName", position = 7)
+    @ExcelCell(header = "user.impex.spexare.firstName.columnName", position = 5)
     private String spexareFirstName;
 
     @Nullable
     @JsonProperty("spexareLastName")
-    @ExcelCell(header = "user.impex.spexare.lastName.columnName", position = 8)
+    @ExcelCell(header = "user.impex.spexare.lastName.columnName", position = 6)
     private String spexareLastName;
 
     @Nullable
     @JsonProperty("spexareNickName")
-    @ExcelCell(header = "user.impex.spexare.nickName.columnName", position = 9)
+    @ExcelCell(header = "user.impex.spexare.nickName.columnName", position = 7)
     private String spexareNickName;
 
 }

@@ -16,7 +16,6 @@
 
 package nu.fgv.register.server.user;
 
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nu.fgv.register.server.audit.AuditApi;
@@ -29,12 +28,8 @@ import nu.fgv.register.server.spexare.SpexareApi;
 import nu.fgv.register.server.spexare.SpexareDto;
 import nu.fgv.register.server.user.authority.AuthorityApi;
 import nu.fgv.register.server.user.authority.AuthorityDto;
-import nu.fgv.register.server.user.state.StateApi;
-import nu.fgv.register.server.user.state.StateDto;
-import nu.fgv.register.server.util.error.InternalErrorException;
 import nu.fgv.register.server.util.error.ResourceNoValueException;
 import nu.fgv.register.server.util.security.RequiresAdmin;
-import nu.fgv.register.server.util.security.RequiresAdminOrEditor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -51,18 +46,12 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -93,7 +82,6 @@ public class UserApi {
     private final JobService jobService;
     private final PagedResourcesAssembler<UserDto> pagedResourcesAssembler;
     private final AuthorityApi authorityApi;
-    private final StateApi stateApi;
     private final SpexareApi spexareApi;
 
     @GetMapping(produces = MediaTypes.HAL_JSON_VALUE)
@@ -122,15 +110,6 @@ public class UserApi {
                         .build());
     }
 
-    @PostMapping(produces = MediaTypes.HAL_JSON_VALUE)
-    @RequiresAdmin
-    public ResponseEntity<EntityModel<UserDto>> create(@Valid @RequestBody final UserCreateDto dto) {
-        final UserDto createdDto = service.create(dto);
-
-        return ResponseEntity.created(linkTo(methodOn(UserApi.class).retrieve(createdDto.getId())).toUri())
-                .body(EntityModel.of(createdDto, getLinks(createdDto)));
-    }
-
     @GetMapping(value = "/me", produces = MediaTypes.HAL_JSON_VALUE)
     public ResponseEntity<EntityModel<UserDto>> retrieve(@AuthenticationPrincipal final Jwt jwt) {
         final UserDto dto = service.findByExternalId(Objects.requireNonNull(jwt.getSubject()));
@@ -150,65 +129,6 @@ public class UserApi {
         return ResponseEntity.ok(EntityModel.of(dto, getLinks(dto)));
     }
 
-    @RequestMapping(method = {RequestMethod.POST, RequestMethod.PUT}, params = {"type"})
-    @RequiresAdminOrEditor
-    public ResponseEntity<JobReferenceDto> createAndUpdate(@RequestBody final byte[] file,
-                                                           @RequestParam final String type,
-                                                           final Locale locale) {
-        final Long jobId = jobService.createImportJob(UserImportService.class, file, ImpexType.fromValue(type), locale);
-
-        return ResponseEntity
-                .status(HttpStatus.ACCEPTED)
-                .location(linkTo(methodOn(JobApi.class).results(jobId)).toUri())
-                .body(JobReferenceDto.builder()
-                        .id(jobId)
-                        .build());
-    }
-
-    @RequestMapping(method = {RequestMethod.POST, RequestMethod.PUT}, params = {"type"}, consumes = {"multipart/form-data"})
-    @RequiresAdminOrEditor
-    public ResponseEntity<JobReferenceDto> createAndUpdate(@RequestParam("file") final MultipartFile file,
-                                                           @RequestParam final String type,
-                                                           final Locale locale) {
-        try {
-            return createAndUpdate(file.getBytes(), type, locale);
-        } catch (final IOException e) {
-            throw new InternalErrorException(e.getMessage());
-        }
-    }
-
-    @PutMapping(value = "/{id}", produces = MediaTypes.HAL_JSON_VALUE)
-    @RequiresAdmin
-    public ResponseEntity<EntityModel<UserDto>> update(@PathVariable final UUID id, @Valid @RequestBody final UserUpdateDto dto) {
-        if (!Objects.equals(id, dto.id())) {
-            return ResponseEntity.badRequest().build();
-        }
-
-        final UserDto updatedDto = service.update(dto);
-
-        return ResponseEntity.ok(EntityModel.of(updatedDto, getLinks(updatedDto)));
-    }
-
-    @PatchMapping(value = "/{id}", produces = MediaTypes.HAL_JSON_VALUE)
-    @RequiresAdmin
-    public ResponseEntity<EntityModel<UserDto>> partialUpdate(@PathVariable final UUID id, @Valid @RequestBody final UserUpdateDto dto) {
-        if (!Objects.equals(id, dto.id())) {
-            return ResponseEntity.badRequest().build();
-        }
-
-        final UserDto updatedDto = service.partialUpdate(dto);
-
-        return ResponseEntity.ok(EntityModel.of(updatedDto, getLinks(updatedDto)));
-    }
-
-    @DeleteMapping("/{id}")
-    @RequiresAdmin
-    public ResponseEntity<Object> delete(@PathVariable final UUID id) {
-        service.deleteById(id);
-
-        return ResponseEntity.noContent().build();
-    }
-
     @GetMapping(value = "/{userId}/authorities", produces = MediaTypes.HAL_JSON_VALUE)
     @RequiresAdmin
     public ResponseEntity<CollectionModel<EntityModel<AuthorityDto>>> retrieveAuthorities(@PathVariable final UUID userId) {
@@ -219,54 +139,6 @@ public class UserApi {
         return ResponseEntity.ok(
                 CollectionModel.of(authorities,
                         linkTo(methodOn(AuthorityApi.class).retrieve(Sort.unsorted())).withSelfRel()));
-    }
-
-    @PutMapping(value = "/{userId}/authorities/{id}", produces = MediaTypes.HAL_JSON_VALUE)
-    @RequiresAdmin
-    public ResponseEntity<Serializable> addAuthority(@PathVariable final UUID userId, @PathVariable final String id) {
-        service.addAuthority(userId, id);
-
-        return ResponseEntity.noContent().build();
-    }
-
-    @PutMapping(value = "/{userId}/authorities", produces = MediaTypes.HAL_JSON_VALUE)
-    @RequiresAdmin
-    public ResponseEntity<Serializable> addAuthorities(@PathVariable final UUID userId, @RequestParam final List<String> ids) {
-        service.addAuthorities(userId, ids);
-
-        return ResponseEntity.noContent().build();
-    }
-
-    @DeleteMapping(value = "/{userId}/authorities/{id}", produces = MediaTypes.HAL_JSON_VALUE)
-    @RequiresAdmin
-    public ResponseEntity<Serializable> removeAuthority(@PathVariable final UUID userId, @PathVariable final String id) {
-        service.removeAuthority(userId, id);
-
-        return ResponseEntity.noContent().build();
-    }
-
-    @DeleteMapping(value = "/{userId}/authorities", produces = MediaTypes.HAL_JSON_VALUE)
-    @RequiresAdmin
-    public ResponseEntity<Serializable> removeAuthorities(@PathVariable final UUID userId, @RequestParam final List<String> ids) {
-        service.removeAuthorities(userId, ids);
-
-        return ResponseEntity.noContent().build();
-    }
-
-    @GetMapping(value = "/{userId}/state", produces = MediaTypes.HAL_JSON_VALUE)
-    @RequiresAdmin
-    public ResponseEntity<EntityModel<StateDto>> retrieveState(@PathVariable final UUID userId) {
-        final StateDto dto = service.getStateByUser(userId);
-
-        return ResponseEntity.ok(EntityModel.of(dto, stateApi.getLinks(dto)));
-    }
-
-    @PutMapping(value = "/{userId}/state/{id}", produces = MediaTypes.HAL_JSON_VALUE)
-    @RequiresAdmin
-    public ResponseEntity<Serializable> setState(@PathVariable final UUID userId, @PathVariable final String id) {
-        service.setState(userId, id);
-
-        return ResponseEntity.noContent().build();
     }
 
     @GetMapping(value = "/{userId}/spexare", produces = MediaTypes.HAL_JSON_VALUE)
@@ -308,7 +180,6 @@ public class UserApi {
         links.add(linkTo(methodOn(UserApi.class).retrieve(dto.getId())).withSelfRel());
         links.add(linkTo(methodOn(UserApi.class).retrieve(Pageable.unpaged(), "")).withRel("users"));
         links.add(linkTo(methodOn(UserApi.class).retrieveSpexare(dto.getId())).withRel("spexare"));
-        links.add(linkTo(methodOn(UserApi.class).retrieveState(dto.getId())).withRel("state"));
         links.add(linkTo(methodOn(UserApi.class).retrieveAuthorities(dto.getId())).withRel("authorities"));
         links.add(linkTo(methodOn(AuditApi.class).retrieve(AuditedType.USER, String.valueOf(dto.getId()))).withRel("revisions"));
 

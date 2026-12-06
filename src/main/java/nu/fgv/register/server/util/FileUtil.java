@@ -27,6 +27,7 @@ import nu.fgv.register.server.util.error.InternalErrorException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.Inet6Address;
 import java.net.InetAddress;
@@ -36,36 +37,32 @@ import java.net.UnknownHostException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
- * Images: detecting and checking their type, and downloading them for imports. SVG with scripts or other active content
- * is refused, and downloads are limited to public http and https addresses.
+ * Images: detecting and checking their type, and downloading them for imports. SVG with scripts, external references or
+ * other active content is refused ({@link SafeSvg}); TIFF and HEIC/HEIF, which browsers cannot show, are stored as PNG
+ * and JPEG ({@link ImageConversion}). Downloads are limited to public http and https addresses.
  *
  * @author Anders Jacobsson
  * @since 2.0
  */
 public class FileUtil {
 
-    public static final String IMAGE_SVG_VALUE = "image/svg+xml";
+    public static final String IMAGE_SVG_VALUE = SafeSvg.MEDIA_TYPE;
+    public static final String IMAGE_WEBP_VALUE = "image/webp";
+    public static final String IMAGE_TIFF_VALUE = ImageConversion.TIFF;
+    public static final String IMAGE_HEIC_VALUE = ImageConversion.HEIC;
+    public static final String IMAGE_HEIF_VALUE = "image/heif";
     /**
      * For a stored image served as is: an SVG opened on its own runs no script and loads nothing.
      */
-    public static final String IMAGE_CONTENT_SECURITY_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+    public static final String IMAGE_CONTENT_SECURITY_POLICY = SafeSvg.CONTENT_SECURITY_POLICY;
 
-    private static final Set<String> SUPPORTED_IMAGE_MIME_TYPES = Set.of("image/png", "image/jpeg", "image/gif", IMAGE_SVG_VALUE);
-
-    private static final int SVG_SNIFF_BYTES = 4096;
-    private static final Pattern SVG_ROOT = Pattern.compile(
-            "^\\uFEFF?\\s*(<\\?xml[^>]*\\?>\\s*)?((<!--.*?-->|<!DOCTYPE[^>]*>)\\s*)*<svg[\\s>/]",
-            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
-    private static final Pattern SVG_ACTIVE_CONTENT = Pattern.compile(
-            "<\\s*(script|foreignObject|iframe|embed|object)\\b|\\son\\w+\\s*=|javascript\\s*:|<!ENTITY",
-            Pattern.CASE_INSENSITIVE);
+    private static final Set<String> SUPPORTED_IMAGE_MIME_TYPES = Set.of("image/png", "image/jpeg", IMAGE_WEBP_VALUE, "image/gif",
+            IMAGE_TIFF_VALUE, IMAGE_HEIC_VALUE, IMAGE_SVG_VALUE);
 
     private static final int MAX_DOWNLOAD_BYTES = 15 * 1024 * 1024;
     private static final Duration DOWNLOAD_TIMEOUT = Duration.ofSeconds(30);
@@ -82,8 +79,18 @@ public class FileUtil {
      * @return the media type detected from the content
      */
     public static String detectMimeType(final byte[] file) {
-        if (isSvg(file)) {
+        if (SafeSvg.isSvg(file)) {
             return IMAGE_SVG_VALUE;
+        }
+        if (ImageConversion.isTiff(file)) {
+            return IMAGE_TIFF_VALUE;
+        }
+        if (ImageConversion.isHeif(file)) {
+            return IMAGE_HEIC_VALUE;
+        }
+        // jmimemagic does not know WebP: a RIFF container of the form WEBP
+        if (isWebp(file)) {
+            return IMAGE_WEBP_VALUE;
         }
 
         try {
@@ -97,7 +104,7 @@ public class FileUtil {
 
     /**
      * @param file the bytes
-     * @return the media type, PNG, JPEG, GIF or SVG
+     * @return the media type, PNG, JPEG, WebP, GIF, TIFF, HEIC (also for other HEIF) or SVG
      * @throws nu.fgv.register.server.util.error.BadRequestException for any other type, or SVG with active content
      */
     public static String requireSupportedImageMimeType(final byte[] file) {
@@ -107,15 +114,49 @@ public class FileUtil {
             throw new BadRequestException("Unsupported image type, expected one of %s".formatted(SUPPORTED_IMAGE_MIME_TYPES));
         }
 
-        if (IMAGE_SVG_VALUE.equals(mimeType) && SVG_ACTIVE_CONTENT.matcher(new String(file, StandardCharsets.UTF_8)).find()) {
-            throw new BadRequestException("SVG images with scripts, event handlers or embedded content are not supported");
+        if (IMAGE_SVG_VALUE.equals(mimeType) && !SafeSvg.isSafe(file)) {
+            throw new BadRequestException("SVG images with scripts, event handlers, embedded content or external references are not supported");
         }
 
         return mimeType;
     }
 
-    private static boolean isSvg(final byte[] file) {
-        return SVG_ROOT.matcher(new String(file, 0, Math.min(file.length, SVG_SNIFF_BYTES), StandardCharsets.UTF_8)).find();
+    /**
+     * An image as it is stored and shown: PNG, JPEG, WebP, GIF and SVG as they are, TIFF as PNG and HEIC/HEIF as JPEG,
+     * which browsers cannot show.
+     *
+     * @param file the bytes
+     * @return the image to store and its media type
+     * @throws nu.fgv.register.server.util.error.BadRequestException for any other type, SVG with active content, or an
+     *                                                               image that cannot be converted
+     */
+    public static WebImage requireWebImage(final byte[] file) {
+        final String mimeType = requireSupportedImageMimeType(file);
+
+        try {
+            return switch (mimeType) {
+                case IMAGE_TIFF_VALUE -> new WebImage(ImageConversion.tiffToPng(file), "image/png");
+                case IMAGE_HEIC_VALUE -> new WebImage(ImageConversion.heifToJpeg(file), "image/jpeg");
+                default -> new WebImage(file, mimeType);
+            };
+        } catch (final IOException e) {
+            throw new BadRequestException("Could not read the %s image".formatted(mimeType));
+        }
+    }
+
+    /**
+     * An image ready to store.
+     *
+     * @param content  the bytes
+     * @param mimeType PNG, JPEG, WebP, GIF or SVG
+     */
+    public record WebImage(byte[] content, String mimeType) {
+    }
+
+    private static boolean isWebp(final byte[] file) {
+        return file.length >= 12
+                && file[0] == 'R' && file[1] == 'I' && file[2] == 'F' && file[3] == 'F'
+                && file[8] == 'W' && file[9] == 'E' && file[10] == 'B' && file[11] == 'P';
     }
 
     /**

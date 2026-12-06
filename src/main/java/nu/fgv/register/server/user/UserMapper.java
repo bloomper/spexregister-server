@@ -17,22 +17,15 @@
 package nu.fgv.register.server.user;
 
 import nu.fgv.register.server.spexare.SpexareMapper;
-import nu.fgv.register.server.user.state.State;
-import nu.fgv.register.server.user.state.StateDto;
-import nu.fgv.register.server.user.state.StateMapper;
 import org.jspecify.annotations.Nullable;
-import org.keycloak.representations.idm.CredentialRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
-import org.mapstruct.InheritConfiguration;
 import org.mapstruct.Mapper;
 import org.mapstruct.MapperConfig;
 import org.mapstruct.Mapping;
-import org.mapstruct.MappingTarget;
 import org.mapstruct.NullValuePropertyMappingStrategy;
 import org.mapstruct.ReportingPolicy;
 import org.mapstruct.factory.Mappers;
 
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -42,7 +35,7 @@ import java.util.Map;
  */
 @Mapper(
         nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE,
-        uses = {StateMapper.class, SpexareMapper.class}
+        uses = {SpexareMapper.class}
 )
 @MapperConfig(
         unmappedTargetPolicy = ReportingPolicy.ERROR,
@@ -54,13 +47,10 @@ public interface UserMapper {
 
     @Mapping(target = "id", source = "model.uuid")
     @Mapping(target = "email", source = "representation.email")
-    @Mapping(target = "temporaryPassword", source = "temporaryPassword")
     @Mapping(target = "spexareAutoLink", source = "model.spexareAutoLink")
-    UserDto toDto(User model, UserRepresentation representation, @Nullable String temporaryPassword);
+    UserDto toDto(User model, UserRepresentation representation);
 
     @Mapping(target = "id", source = "model.uuid")
-    @Mapping(target = "stateId", source = "state.id")
-    @Mapping(target = "stateLabel", source = "state.label")
     @Mapping(target = "spexareId", source = "model.spexare.uuid")
     @Mapping(target = "spexareFirstName", source = "model.spexare.firstName")
     @Mapping(target = "spexareLastName", source = "model.spexare.lastName")
@@ -72,52 +62,18 @@ public interface UserMapper {
     @Mapping(target = "lastModifiedAt", source = "model.lastModifiedAt")
     @Mapping(target = "action", expression = "java(nu.fgv.register.server.impex.model.ImpexAction.UPDATE)")
     @Mapping(target = "rowNumber", ignore = true)
-    UserImpexDto toImpexDto(User model, @Nullable UserRepresentation representation, StateDto state);
+    UserImpexDto toImpexDto(User model, @Nullable UserRepresentation representation);
 
-    @Mapping(target = "id", ignore = true)
-    @Mapping(target = "spexare", ignore = true)
-    @Mapping(target = "createdBy", ignore = true)
-    @Mapping(target = "createdAt", ignore = true)
-    @Mapping(target = "lastModifiedBy", ignore = true)
-    @Mapping(target = "lastModifiedAt", ignore = true)
-    @Mapping(target = "version", ignore = true)
-    User toModel(String externalId, State state);
+    default User toModel(final String externalId) {
+        final User model = new User();
 
-    @Mapping(target = "externalId", ignore = true)
-    @Mapping(target = "state", ignore = true)
-    @Mapping(target = "spexare", ignore = true)
-    @Mapping(target = "createdBy", ignore = true)
-    @Mapping(target = "createdAt", ignore = true)
-    @Mapping(target = "lastModifiedBy", ignore = true)
-    @Mapping(target = "lastModifiedAt", ignore = true)
-    @Mapping(target = "version", ignore = true)
-    @Mapping(target = "id", ignore = true)
-    User toModel(UserUpdateDto dto);
+        model.setExternalId(externalId);
 
-    @InheritConfiguration(name = "toModel")
-    void toPartialModel(UserUpdateDto dto, @MappingTarget User model);
-
-    default UserRepresentation toRepresentation(final UserCreateDto dto, final String temporaryPassword, final boolean enabled) {
-        final UserRepresentation userRepresentation = new UserRepresentation();
-
-        userRepresentation.setEmail(dto.email());
-        userRepresentation.setEnabled(enabled);
-
-        final CredentialRepresentation credentialRepresentation = new CredentialRepresentation();
-        credentialRepresentation.setType(CredentialRepresentation.PASSWORD);
-        credentialRepresentation.setValue(temporaryPassword);
-        credentialRepresentation.setTemporary(true);
-
-        userRepresentation.setCredentials(List.of(credentialRepresentation));
-
-        return userRepresentation;
+        return model;
     }
 
     default String extractLabel(final Map<String, String> labels, final Locale locale) {
         return labels.getOrDefault(locale.getLanguage(), labels.getOrDefault("sv", ""));
     }
 
-    UserCreateDto toCreateDto(UserImpexDto dto);
-
-    UserUpdateDto toUpdateDto(UserImpexDto dto);
 }

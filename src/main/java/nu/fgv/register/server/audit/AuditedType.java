@@ -47,7 +47,6 @@ public enum AuditedType {
     TASK,
     TASK_CATEGORY,
     USER,
-    STATE,
     TYPE,
     PERMISSION_GRANT;
 

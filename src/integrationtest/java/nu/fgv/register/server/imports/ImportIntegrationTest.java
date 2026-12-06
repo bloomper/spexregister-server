@@ -189,7 +189,7 @@ class ImportIntegrationTest extends AbstractIntegrationTest {
         final String externalId = keycloakAdminClient.realm(keycloakRealm).users().searchByEmail(TEST_USER, true).getFirst().getId();
         final List<ItemResult> results = importer.run(new ImportRecords.Batch(List.of(new ImportRecords.Tag(PREFIX + "tag:1", "Styrelse")),
                 List.of(spexare(PREFIX + "spexare:1", "Greta", List.of())), null, null, null,
-                List.of(new ImportRecords.User(PREFIX + "user:1", externalId, "ACTIVE", PREFIX + "spexare:1"))), false);
+                List.of(new ImportRecords.User(PREFIX + "user:1", externalId, PREFIX + "spexare:1"))), false);
 
         assertThat(outcomes(results)).as(results.toString()).containsOnly(Outcome.CREATED);
         assertThat(jdbcClient.sql("SELECT COUNT(*) FROM user WHERE external_id = :e").param("e", externalId).query(Long.class).single())

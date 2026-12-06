@@ -264,7 +264,8 @@ class McpIntegrationTest extends AbstractIntegrationTest {
         void should_return_user_statistics_for_admin_only() {
             final JsonNode statistics = toolContent(callTool(obtainMcpAccessToken(TEST_ADMIN), "get_user_statistics", Map.of()));
 
-            assertThat(statistics.has("usersByState")).isTrue();
+            assertThat(statistics.has("users")).isTrue();
+            assertThat(statistics.has("withoutSpexare")).isTrue();
             assertThat(statistics.has("pendingApproval")).isTrue();
             assertThat(callTool(obtainMcpAccessToken(TEST_EDITOR), "get_user_statistics", Map.of()).get("isError").asBoolean()).isTrue();
         }

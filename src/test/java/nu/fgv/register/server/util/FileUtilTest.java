@@ -43,6 +43,23 @@ class FileUtilTest {
     }
 
     @Test
+    void should_detect_gif_and_webp_from_content() {
+        final byte[] gif = {'G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0, (byte) 0x80, 0, 0, 0, 0, 0, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF,
+                0x21, (byte) 0xF9, 4, 1, 0, 0, 0, 0, 0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0, 0x3B};
+        final byte[] webp = java.util.Base64.getDecoder().decode("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==");
+
+        assertThat(FileUtil.requireSupportedImageMimeType(gif), is("image/gif"));
+        assertThat(FileUtil.requireSupportedImageMimeType(webp), is("image/webp"));
+    }
+
+    @Test
+    void should_reject_a_riff_container_that_is_not_webp() {
+        final byte[] wave = "RIFF\u0024\u0000\u0000\u0000WAVEfmt ".getBytes(StandardCharsets.US_ASCII);
+
+        assertThrows(BadRequestException.class, () -> FileUtil.requireSupportedImageMimeType(wave));
+    }
+
+    @Test
     void should_reject_html_content() {
         final byte[] html = "<html><body><script>alert(1)</script></body></html>".getBytes(StandardCharsets.UTF_8);
 
@@ -61,12 +78,55 @@ class FileUtilTest {
             "<?xml version=\"1.0\"?><svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"/>",
             "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>",
             "<svg xmlns=\"http://www.w3.org/2000/svg\"><a href=\"javascript:alert(1)\"><rect/></a></svg>",
-            "<svg xmlns=\"http://www.w3.org/2000/svg\"><foreignObject><body/></foreignObject></svg>"
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><foreignObject><body/></foreignObject></svg>",
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><image href=\"https://example.com/tracker.png\"/></svg>",
+            "<?xml version=\"1.0\"?><!DOCTYPE svg [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><svg>&x;</svg>"
     })
     void should_reject_svg_with_active_content(final String svg) {
         final byte[] content = svg.getBytes(StandardCharsets.UTF_8);
 
         assertThrows(BadRequestException.class, () -> FileUtil.requireSupportedImageMimeType(content));
+    }
+
+    @Test
+    void should_detect_tiff_and_heic_from_content() throws Exception {
+        assertThat(FileUtil.requireSupportedImageMimeType(ImageConversionTest.tiff(2, 2)), is("image/tiff"));
+        assertThat(FileUtil.requireSupportedImageMimeType(ImageConversionTest.heic()), is("image/heic"));
+    }
+
+    @Test
+    void should_store_tiff_as_png() throws Exception {
+        final FileUtil.WebImage image = FileUtil.requireWebImage(ImageConversionTest.tiff(3, 2));
+
+        assertThat(image.mimeType(), is("image/png"));
+        assertThat(javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(image.content())).getWidth(), is(3));
+    }
+
+    @Test
+    void should_store_heic_as_jpeg() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(ImageConversionTest.installed("heif-convert"), "heif-convert is not installed");
+
+        final FileUtil.WebImage image = FileUtil.requireWebImage(ImageConversionTest.heic());
+
+        assertThat(image.mimeType(), is("image/jpeg"));
+        assertThat(javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(image.content())).getWidth(), is(32));
+    }
+
+    @Test
+    void should_store_png_and_svg_as_they_are() throws Exception {
+        final byte[] png = Files.readAllBytes(ResourceUtils.getFile("classpath:test.png").toPath());
+        final byte[] svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"1\" height=\"1\"/></svg>".getBytes(StandardCharsets.UTF_8);
+
+        assertThat(FileUtil.requireWebImage(png).content(), is(png));
+        assertThat(FileUtil.requireWebImage(svg).mimeType(), is("image/svg+xml"));
+        assertThat(FileUtil.requireWebImage(svg).content(), is(svg));
+    }
+
+    @Test
+    void should_reject_a_broken_tiff() {
+        final byte[] broken = "II*\u0000\u0008\u0000\u0000\u0000".getBytes(StandardCharsets.ISO_8859_1);
+
+        assertThrows(BadRequestException.class, () -> FileUtil.requireWebImage(broken));
     }
 
     @Test

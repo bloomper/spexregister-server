@@ -118,7 +118,6 @@ class AnalyticsApiTest extends AbstractApiTest {
         when(service.getAnalytics(AnalyticsSection.ALL)).thenReturn(analytics(
                 DataQualityDto.builder().total(10L).issues(List.of(BucketDto.of("noAddress", "No address", 4L, "quality"))).complete(6L).build(),
                 OperationsDto.builder()
-                        .usersByState(List.of(BucketDto.of("ACTIVE", "Active", 5L)))
                         .usersWithoutSpexare(1L)
                         .spexareWithoutUser(4L)
                         .revisionsByMonth(List.of(BucketDto.of("2026-01", "2026-01", 12L)))

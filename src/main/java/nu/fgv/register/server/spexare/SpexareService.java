@@ -25,6 +25,7 @@ import nu.fgv.register.server.security.policy.Permission;
 import nu.fgv.register.server.security.policy.PermissionService;
 import nu.fgv.register.server.spex.Spex;
 import nu.fgv.register.server.spex.SpexRepository;
+import nu.fgv.register.server.util.FileUtil;
 import nu.fgv.register.server.util.error.BadRequestException;
 import nu.fgv.register.server.util.error.InternalErrorException;
 import nu.fgv.register.server.util.error.ResourceNoValueException;
@@ -85,7 +86,7 @@ import static nu.fgv.register.server.spexare.SpexareSpecification.hasIds;
 import static nu.fgv.register.server.spexare.SpexareSpecification.hasSpexActivityInSpexOrRevivals;
 import static nu.fgv.register.server.util.Constants.AGGREGATION_COMPOSITE_DELIMITER;
 import static nu.fgv.register.server.util.Constants.AGGREGATION_HIERARCHICAL_MARKER;
-import static nu.fgv.register.server.util.FileUtil.requireSupportedImageMimeType;
+import static nu.fgv.register.server.util.FileUtil.requireWebImage;
 import static nu.fgv.register.server.util.security.SecurityUtil.getCurrentUserSubClaim;
 import static nu.fgv.register.server.util.security.SecurityUtil.isAdministratorOrEditor;
 import static nu.fgv.register.server.util.security.SecurityUtil.isRevival;
@@ -415,7 +416,7 @@ public class SpexareService {
 
     /**
      * @param id    the spexare id
-     * @param image a PNG, JPEG, GIF or SVG image
+     * @param image a PNG, JPEG, WebP, GIF, TIFF, HEIC/HEIF or SVG image; TIFF is stored as PNG and HEIC/HEIF as JPEG
      * @return the spexare
      */
     @RequiresAdminOrEditorOrUser
@@ -424,7 +425,9 @@ public class SpexareService {
                 .findByUuid0(id)
                 .map(permissionService::checkWritePermission)
                 .map(spexare -> {
-                    spexare.setImage(Image.of(image, requireSupportedImageMimeType(image)));
+                    final FileUtil.WebImage web = requireWebImage(image);
+
+                    spexare.setImage(Image.of(web.content(), web.mimeType()));
                     repository.save(spexare);
                     return SPEXARE_MAPPER.toDto(spexare);
                 })

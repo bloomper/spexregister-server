@@ -218,7 +218,6 @@ class AnalyticsGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest 
                             consentCompletion { key granted denied missing }
                         }
                         operations {
-                            usersByState { key count }
                             usersWithoutSpexare
                             spexareWithoutUser
                             revisionsByMonth { key count }

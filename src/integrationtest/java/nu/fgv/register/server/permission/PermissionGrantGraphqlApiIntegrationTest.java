@@ -29,7 +29,6 @@ import nu.fgv.register.server.spexare.activity.spex.SpexActivity;
 import nu.fgv.register.server.spexare.activity.spex.SpexActivityRepository;
 import nu.fgv.register.server.user.User;
 import nu.fgv.register.server.user.UserRepository;
-import nu.fgv.register.server.user.state.StateRepository;
 import nu.fgv.register.server.util.AbstractGraphqlIntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -70,7 +69,6 @@ class PermissionGrantGraphqlApiIntegrationTest extends AbstractGraphqlIntegratio
 
     private final PermissionGrantRepository grantRepository;
     private final UserRepository userRepository;
-    private final StateRepository stateRepository;
     private final SpexareRepository spexareRepository;
     private final SpexRepository spexRepository;
     private final SpexDetailsRepository spexDetailsRepository;
@@ -87,7 +85,6 @@ class PermissionGrantGraphqlApiIntegrationTest extends AbstractGraphqlIntegratio
                                                     final ObjectMapper objectMapper,
                                                     final PermissionGrantRepository grantRepository,
                                                     final UserRepository userRepository,
-                                                    final StateRepository stateRepository,
                                                     final SpexareRepository spexareRepository,
                                                     final SpexRepository spexRepository,
                                                     final SpexDetailsRepository spexDetailsRepository,
@@ -96,7 +93,6 @@ class PermissionGrantGraphqlApiIntegrationTest extends AbstractGraphqlIntegratio
         super(jdbcClient, keycloakAdminClient, keycloakClientId, objectMapper);
         this.grantRepository = grantRepository;
         this.userRepository = userRepository;
-        this.stateRepository = stateRepository;
         this.spexareRepository = spexareRepository;
         this.spexRepository = spexRepository;
         this.spexDetailsRepository = spexDetailsRepository;
@@ -123,7 +119,6 @@ class PermissionGrantGraphqlApiIntegrationTest extends AbstractGraphqlIntegratio
 
         final User user = new User();
         user.setExternalId(keycloakAdminClient.realm(keycloakRealm).users().search(TEST_USER).getFirst().getId());
-        user.setState(stateRepository.findAll().getFirst());
         grantee = userRepository.save(user);
 
         final SpexDetails details = new SpexDetails();

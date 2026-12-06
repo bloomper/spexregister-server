@@ -84,6 +84,6 @@ public final class ImportRecords {
     public record News(String sourceKey, String subject, String text, @Nullable LocalDate visibleFrom, @Nullable LocalDate visibleTo) {
     }
 
-    public record User(String sourceKey, String externalId, String state, @Nullable String spexare) {
+    public record User(String sourceKey, String externalId, @Nullable String spexare) {
     }
 }

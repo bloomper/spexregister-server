@@ -71,7 +71,7 @@ Spexregister Server tries to adhere as closely as possible to standard HTTP and 
 
 Every resource is identified by a UUID (version 7), such as `01933f2a-7c3e-7b1a-9d2e-4f5a6b7c8d9e`.
 The id never changes, so other systems may store it to refer to the resource.
-Types and states are the exception: they are identified by codes such as `HOME`.
+Types are the exception: they are identified by codes such as `HOME`.
 
 [[versioning]]
 == Versioning
@@ -189,7 +189,6 @@ Spex, spex categories, tasks and task categories are kept in Spexipedia; their r
 * xref:resources/tag.adoc[Tag]
 * xref:resources/user.adoc[User]
 ** xref:resources/user-authority.adoc[Authority]
-** xref:resources/user-state.adoc[State]
 
 Click on each respective resource for more details.
 

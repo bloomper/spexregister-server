@@ -16,11 +16,14 @@
 
 package nu.fgv.register.server.user;
 
-import java.util.Map;
-
 /**
  * @author Anders Jacobsson
  * @since 2.0
  */
-public record UserStatisticsDto(Map<String, Long> usersByState, long pendingApproval) {
+/**
+ * @param users           how many users the register knows
+ * @param withoutSpexare  how many of them are not linked to a spexare
+ * @param pendingApproval how many accounts in the Keycloak group of those pending approval (in Medlemskap) are not users yet
+ */
+public record UserStatisticsDto(long users, long withoutSpexare, long pendingApproval) {
 }

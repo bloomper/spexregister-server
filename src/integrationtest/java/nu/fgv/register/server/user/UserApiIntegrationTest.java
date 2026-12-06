@@ -23,9 +23,6 @@ import nu.fgv.register.server.spexare.SpexareRepository;
 import nu.fgv.register.server.user.authority.Authority;
 import nu.fgv.register.server.user.authority.AuthorityDto;
 import nu.fgv.register.server.user.authority.AuthorityRepository;
-import nu.fgv.register.server.user.state.State;
-import nu.fgv.register.server.user.state.StateDto;
-import nu.fgv.register.server.user.state.StateRepository;
 import nu.fgv.register.server.util.AbstractAuditable;
 import nu.fgv.register.server.util.AbstractIntegrationTest;
 import nu.fgv.register.server.util.HalEmbeddedResponse;
@@ -89,7 +86,6 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
     private final EasyRandom random;
     private final UserRepository repository;
     private final AuthorityRepository authorityRepository;
-    private final StateRepository stateRepository;
     private final SpexareRepository spexareRepository;
     private final EmailRandomizer emailRandomizer = new EmailRandomizer();
     private final Random rnd = new SecureRandom();
@@ -103,13 +99,11 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
                                   final String keycloakClientId,
                                   final UserRepository repository,
                                   final AuthorityRepository authorityRepository,
-                                  final StateRepository stateRepository,
                                   final SpexareRepository spexareRepository,
                                   final ObjectMapper objectMapper) {
         super(jdbcClient, keycloakAdminClient, keycloakClientId, objectMapper);
         this.repository = repository;
         this.authorityRepository = authorityRepository;
-        this.stateRepository = stateRepository;
         this.spexareRepository = spexareRepository;
 
         final EasyRandomParameters parameters = RandomizerSupport.parameters();
@@ -144,19 +138,15 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
                 .apiVersionInserter(ApiVersionInserter.useHeader("X-API-Version"))
                 .build();
 
-        JdbcTestUtils.deleteFromTables(jdbcClient, "user", "state", "spexare", "user_audit", "state_audit", "spexare_audit");
+        JdbcTestUtils.deleteFromTables(jdbcClient, "user", "spexare", "user_audit", "spexare_audit");
     }
 
     @AfterEach
     void tearDown() {
     }
 
-    private User randomizeUser(final State state) {
-        final var user = random.nextObject(User.class);
-
-        user.setState(state);
-
-        return user;
+    private User randomizeUser() {
+        return random.nextObject(User.class);
     }
 
     private User persistUser(final User user, final String... roles) {
@@ -282,14 +272,6 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
         return authorityRepository.save(authority);
     }
 
-    private State randomizeState() {
-        return random.nextObject(State.class);
-    }
-
-    private State persistState(final State state) {
-        return stateRepository.save(state);
-    }
-
     private Spexare randomizeSpexare() {
         return random.nextObject(Spexare.class);
     }
@@ -325,8 +307,7 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void should_return_one() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
 
             final List<UserDto> result = Objects.requireNonNull(
                             restTestClient
@@ -348,9 +329,8 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
         @Test
         void should_return_many() {
             final int size = 42;
-            final var state = persistState(randomizeState());
             IntStream.range(0, size).forEach(i -> {
-                final var user = persistUser(randomizeUser(state));
+                final var user = persistUser(randomizeUser());
             });
 
             final List<UserDto> result = Objects.requireNonNull(
@@ -399,8 +379,7 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void should_return_zero() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
 
             final List<UserDto> result = Objects.requireNonNull(
                             restTestClient
@@ -425,8 +404,7 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void should_return_one() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
 
             final List<UserDto> result = Objects.requireNonNull(
                             restTestClient
@@ -452,10 +430,9 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
         @Test
         void should_return_many() {
             final int size = 42;
-            final var state = persistState(randomizeState());
             final List<String> externalIds = new ArrayList<>();
             IntStream.range(0, size).forEach(i -> {
-                final var user = persistUser(randomizeUser(state));
+                final var user = persistUser(randomizeUser());
                 externalIds.add(user.getExternalId());
             });
 
@@ -505,84 +482,11 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Nested
-    @DisplayName("Create")
-    class CreateTests {
-
-        @Test
-        void should_create_and_return_201() {
-            final UserCreateDto dto = random.nextObject(UserCreateDto.class);
-            final var state = persistState(randomizeState());
-            state.setInitial(true);
-            stateRepository.save(state);
-
-            final UserDto result = restTestClient
-                    .post()
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .body(dto)
-                    .exchange()
-                    .expectStatus().isCreated()
-                    .expectBody(UserDto.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(result)
-                    .extracting("email")
-                    .isEqualTo(dto.email());
-            assertThat(repository.count()).isEqualTo(1);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-        }
-
-        @Test
-        void should_return_400_when_invalid_input() {
-            final UserCreateDto randDto = random.nextObject(UserCreateDto.class);
-            final var dto = randDto.toBuilder()
-                    .email(null)
-                    .build();
-
-            restTestClient
-                    .post()
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .body(dto)
-                    .exchange()
-                    .expectStatus().isBadRequest();
-
-            assertThat(repository.count()).isZero();
-            assertThat(getUsersCountInKeycloak()).isEqualTo(PRE_CREATED_USERS_IN_KEYCLOAK);
-        }
-
-        @Test
-        void should_return_403_when_not_permitted() {
-            final UserCreateDto dto = random.nextObject(UserCreateDto.class);
-
-            final ProblemDetail result = restTestClient
-                    .post()
-                    .header(HttpHeaders.AUTHORIZATION, obtainUserAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .body(dto)
-                    .exchange()
-                    .expectStatus().isForbidden()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(repository.count()).isZero();
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
-        }
-    }
-
-    @Nested
     @DisplayName("Retrieve")
     class RetrieveTests {
         @Test
         void should_return_found() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
 
             final UserDto result = restTestClient
                     .get()
@@ -640,409 +544,6 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Nested
-    @DisplayName("Update")
-    class UpdateTests {
-
-        @Test
-        void should_update_and_return_200() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            final UserDto before = restTestClient
-                    .get()
-                    .uri("/{id}", user.getUuid())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isOk()
-                    .expectBody(UserDto.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(before).isNotNull();
-
-            final UserUpdateDto dto = UserUpdateDto.builder()
-                    .id(before.getId())
-                    .email("a" + before.getEmail())
-                    .build();
-
-            final UserDto updated = restTestClient
-                    .put()
-                    .uri("/{id}", user.getUuid())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .body(dto)
-                    .exchange()
-                    .expectStatus().isOk()
-                    .expectBody(UserDto.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            final UserDto after = restTestClient
-                    .get()
-                    .uri("/{id}", user.getUuid())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isOk()
-                    .expectBody(UserDto.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(after)
-                    .usingRecursiveComparison()
-                    .ignoringFields("createdBy", "createdAt", "lastModifiedBy", "lastModifiedAt")
-                    .isEqualTo(updated);
-            assertThat(repository.count()).isEqualTo(1);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-        }
-
-        @Test
-        void should_return_400_when_invalid_input() {
-            final UserUpdateDto randDto = random.nextObject(UserUpdateDto.class);
-            final var dto = randDto.toBuilder()
-                    .email(null)
-                    .build();
-
-            restTestClient
-                    .put()
-                    .uri("/{id}", dto.id())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .body(dto)
-                    .exchange()
-                    .expectStatus().isBadRequest();
-
-            assertThat(repository.count()).isZero();
-            assertThat(getUsersCountInKeycloak()).isEqualTo(PRE_CREATED_USERS_IN_KEYCLOAK);
-        }
-
-        @Test
-        void should_return_404_when_not_found() {
-            final UserUpdateDto dto = random.nextObject(UserUpdateDto.class);
-
-            final ProblemDetail result = restTestClient
-                    .put()
-                    .uri("/{id}", dto.id())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .body(dto)
-                    .exchange()
-                    .expectStatus().isNotFound()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(repository.count()).isZero();
-            assertThat(getUsersCountInKeycloak()).isEqualTo(PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value());
-        }
-
-        @Test
-        void should_return_403_when_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            final UserDto before = restTestClient
-                    .get()
-                    .uri("/{id}", user.getUuid())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isOk()
-                    .expectBody(UserDto.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(before).isNotNull();
-
-            final UserUpdateDto dto = UserUpdateDto.builder()
-                    .id(before.getId())
-                    .email("a" + before.getEmail())
-                    .build();
-
-            final ProblemDetail result = restTestClient
-                    .put()
-                    .uri("/{id}", dto.id())
-                    .header(HttpHeaders.AUTHORIZATION, obtainUserAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .body(dto)
-                    .exchange()
-                    .expectStatus().isForbidden()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(repository.count()).isEqualTo(1);
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
-        }
-
-        @Test
-        void should_return_403_when_not_permitted_due_to_insufficient_role() {
-            final UserUpdateDto dto = random.nextObject(UserUpdateDto.class);
-
-            final ProblemDetail result = restTestClient
-                    .put()
-                    .uri("/{id}", dto.id())
-                    .header(HttpHeaders.AUTHORIZATION, obtainUserAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .body(dto)
-                    .exchange()
-                    .expectStatus().isForbidden()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(repository.count()).isZero();
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
-        }
-    }
-
-    @Nested
-    @DisplayName("Partial update")
-    class PartialUpdateTests {
-
-        @Test
-        void should_update_and_return_200() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            final UserDto before = restTestClient
-                    .get()
-                    .uri("/{id}", user.getUuid())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isOk()
-                    .expectBody(UserDto.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(before).isNotNull();
-
-            final UserUpdateDto dto = UserUpdateDto.builder()
-                    .id(before.getId())
-                    .email("a" + before.getEmail())
-                    .build();
-
-            final UserDto updated = restTestClient
-                    .patch()
-                    .uri("/{id}", user.getUuid())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .body(dto)
-                    .exchange()
-                    .expectStatus().isOk()
-                    .expectBody(UserDto.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            final UserDto after = restTestClient
-                    .get()
-                    .uri("/{id}", user.getUuid())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isOk()
-                    .expectBody(UserDto.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(after)
-                    .usingRecursiveComparison()
-                    .ignoringFields("createdBy", "createdAt", "lastModifiedBy", "lastModifiedAt")
-                    .isEqualTo(updated);
-            assertThat(repository.count()).isEqualTo(1);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-        }
-
-        @Test
-        void should_return_404_when_not_found() {
-            final UserUpdateDto dto = random.nextObject(UserUpdateDto.class);
-
-            final ProblemDetail result = restTestClient
-                    .patch()
-                    .uri("/{id}", dto.id())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .body(dto)
-                    .exchange()
-                    .expectStatus().isNotFound()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(repository.count()).isZero();
-            assertThat(getUsersCountInKeycloak()).isEqualTo(PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value());
-        }
-
-        @Test
-        void should_return_403_when_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            final UserDto before = restTestClient
-                    .get()
-                    .uri("/{id}", user.getUuid())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isOk()
-                    .expectBody(UserDto.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(before).isNotNull();
-
-            final UserUpdateDto dto = UserUpdateDto.builder()
-                    .id(before.getId())
-                    .email("a" + before.getEmail())
-                    .build();
-
-            final ProblemDetail result = restTestClient
-                    .patch()
-                    .uri("/{id}", dto.id())
-                    .header(HttpHeaders.AUTHORIZATION, obtainUserAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .body(dto)
-                    .exchange()
-                    .expectStatus().isForbidden()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(repository.count()).isEqualTo(1);
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
-        }
-
-        @Test
-        void should_return_403_when_not_permitted_due_to_insufficient_role() {
-            final UserUpdateDto dto = random.nextObject(UserUpdateDto.class);
-
-            final ProblemDetail result = restTestClient
-                    .patch()
-                    .uri("/{id}", dto.id())
-                    .header(HttpHeaders.AUTHORIZATION, obtainUserAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .body(dto)
-                    .exchange()
-                    .expectStatus().isForbidden()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(repository.count()).isZero();
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
-        }
-    }
-
-    @Nested
-    @DisplayName("Delete")
-    class DeleteTests {
-
-        @Test
-        void should_delete_and_return_204() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            restTestClient
-                    .delete()
-                    .uri("/{id}", user.getUuid())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNoContent();
-
-            assertThat(repository.count()).isZero();
-            assertThat(getUsersCountInKeycloak()).isEqualTo(PRE_CREATED_USERS_IN_KEYCLOAK);
-        }
-
-        @Test
-        void should_return_404_when_not_found() {
-            final ProblemDetail result = restTestClient
-                    .delete()
-                    .uri("/{id}", UUID.randomUUID())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNotFound()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(repository.count()).isZero();
-            assertThat(getUsersCountInKeycloak()).isEqualTo(PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value());
-        }
-
-        @Test
-        void should_return_403_when_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            final ProblemDetail result = restTestClient
-                    .delete()
-                    .uri("/{id}", user.getUuid())
-                    .header(HttpHeaders.AUTHORIZATION, obtainUserAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isForbidden()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(repository.count()).isEqualTo(1);
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
-        }
-
-        @Test
-        void should_return_403_when_not_permitted_due_to_insufficient_role() {
-            final ProblemDetail result = restTestClient
-                    .delete()
-                    .uri("/{id}", UUID.randomUUID())
-                    .header(HttpHeaders.AUTHORIZATION, obtainUserAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isForbidden()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(repository.count()).isZero();
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
-        }
-    }
-
-    @Nested
     @DisplayName("Authorities")
     class AuthorityTests {
 
@@ -1062,8 +563,7 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void should_return_zero() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
 
             final List<AuthorityDto> result = Objects.requireNonNull(
                             restTestClient
@@ -1087,9 +587,8 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void should_return_one() {
-            final var state = persistState(randomizeState());
             final var authority = getRandomAuthority();
-            final var user = persistUser(randomizeUser(state), authority);
+            final var user = persistUser(randomizeUser(), authority);
 
             final List<AuthorityDto> result = Objects.requireNonNull(
                             restTestClient
@@ -1115,9 +614,8 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void should_return_many() {
-            final var state = persistState(randomizeState());
             final var authorities = getRandomAuthorities(2);
-            final var user = persistUser(randomizeUser(state), authorities.getFirst(), authorities.get(1));
+            final var user = persistUser(randomizeUser(), authorities.getFirst(), authorities.get(1));
 
             final List<AuthorityDto> result = Objects.requireNonNull(
                             restTestClient
@@ -1143,353 +641,6 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void should_add_and_return_204() {
-            final var state = persistState(randomizeState());
-            final var authorities = getRandomAuthorities(1);
-            final var user = persistUser(randomizeUser(state));
-
-            restTestClient
-                    .put()
-                    .uri("/{userId}/authorities/{id}", user.getUuid(), authorities.getFirst())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNoContent();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            final List<RoleRepresentation> assignedRoles = getRoleRepresentationsForUserInKeycloak(user);
-            assertThat(assignedRoles).hasSize(1);
-            assertThat(assignedRoles.stream().anyMatch(r -> authorities.getFirst().equals(r.getName()))).isTrue();
-        }
-
-        @Test
-        void should_return_404_when_adding_and_user_not_found() {
-            final ProblemDetail result = restTestClient
-                    .put()
-                    .uri("/{userId}/authorities/{id}", UUID.randomUUID(), getRandomAuthority())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNotFound()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value());
-        }
-
-        @Test
-        void should_return_404_when_adding_and_authority_not_found() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            final ProblemDetail result = restTestClient
-                    .put()
-                    .uri("/{userId}/authorities/{id}", user.getUuid(), "whatever")
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNotFound()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(getRoleRepresentationsForUserInKeycloak(user)).isEmpty();
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value());
-        }
-
-        @Test
-        void should_add_multiple_and_return_204() {
-            final var state = persistState(randomizeState());
-            final var authorities = getRandomAuthorities(2);
-            final var user = persistUser(randomizeUser(state));
-
-            restTestClient
-                    .put()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/{userId}/authorities")
-                            .queryParam("ids", String.join(",", authorities.getFirst(), authorities.get(1)))
-                            .build(user.getUuid())
-                    )
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNoContent();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            final List<RoleRepresentation> assignedRoles = getRoleRepresentationsForUserInKeycloak(user);
-            assertThat(assignedRoles).hasSize(2);
-            assertThat(assignedRoles.stream().anyMatch(r -> authorities.getFirst().equals(r.getName()))).isTrue();
-            assertThat(assignedRoles.stream().anyMatch(r -> authorities.get(1).equals(r.getName()))).isTrue();
-        }
-
-        @Test
-        void should_return_404_when_adding_multiple_and_user_not_found() {
-            final ProblemDetail result = restTestClient
-                    .put()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/{userId}/authorities")
-                            .queryParam("ids", String.join(",", getRandomAuthority(), getRandomAuthority()))
-                            .build(UUID.randomUUID())
-                    )
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNotFound()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value());
-        }
-
-        @Test
-        void should_return_404_when_adding_multiple_and_authorities_not_found() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            final ProblemDetail result = restTestClient
-                    .put()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/{userId}/authorities")
-                            .queryParam("ids", String.join(",", "whatever1", "whatever2"))
-                            .build(user.getUuid())
-                    )
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNotFound()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(getRoleRepresentationsForUserInKeycloak(user)).isEmpty();
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value());
-        }
-
-        @Test
-        void should_return_404_when_adding_multiple_and_authority_not_found() {
-            final var state = persistState(randomizeState());
-            final var authority = getRandomAuthority();
-            final var user = persistUser(randomizeUser(state));
-
-            final ProblemDetail result = restTestClient
-                    .put()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/{userId}/authorities")
-                            .queryParam("ids", String.join(",", authority, "whatever"))
-                            .build(user.getUuid())
-                    )
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNotFound()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(getRoleRepresentationsForUserInKeycloak(user)).isEmpty();
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value());
-        }
-
-        @Test
-        void should_remove_and_return_204() {
-            final var state = persistState(randomizeState());
-            final var authority = getRandomAuthority();
-            final var user = persistUser(randomizeUser(state), authority);
-
-            restTestClient
-                    .delete()
-                    .uri("/{userId}/authorities/{id}", user.getUuid(), authority)
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNoContent();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(getRoleRepresentationsForUserInKeycloak(user)).isEmpty();
-        }
-
-        @Test
-        void should_return_404_when_removing_and_user_not_found() {
-            final ProblemDetail result = restTestClient
-                    .delete()
-                    .uri("/{userId}/authorities/{id}", UUID.randomUUID(), getRandomAuthority())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNotFound()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value());
-        }
-
-        @Test
-        void should_return_404_when_removing_and_authority_not_found() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            final ProblemDetail result = restTestClient
-                    .delete()
-                    .uri("/{userId}/authorities/{id}", user.getUuid(), "whatever")
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNotFound()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(getRoleRepresentationsForUserInKeycloak(user)).isEmpty();
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value());
-        }
-
-        @Test
-        void should_remove_multiple_and_return_204() {
-            final var state = persistState(randomizeState());
-            final var authorities = getRandomAuthorities(2);
-            final var user = persistUser(randomizeUser(state), authorities.getFirst(), authorities.get(1));
-
-            restTestClient
-                    .delete()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/{userId}/authorities")
-                            .queryParam("ids", String.join(",", authorities.getFirst(), authorities.get(1)))
-                            .build(user.getUuid())
-                    )
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNoContent();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(getRoleRepresentationsForUserInKeycloak(user)).isEmpty();
-        }
-
-        @Test
-        void should_return_404_when_removing_multiple_and_user_not_found() {
-            final var authorities = getRandomAuthorities(2);
-
-            final ProblemDetail result = restTestClient
-                    .delete()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/{userId}/authorities")
-                            .queryParam("ids", String.join(",", authorities.getFirst(), authorities.get(1)))
-                            .build(UUID.randomUUID())
-                    )
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNotFound()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value());
-        }
-
-        @Test
-        void should_return_404_when_removing_multiple_and_authorities_not_found() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            final ProblemDetail result = restTestClient
-                    .delete()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/{userId}/authorities")
-                            .queryParam("ids", String.join(",", "whatever1", "whatever2"))
-                            .build(user.getUuid())
-                    )
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNotFound()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(getRoleRepresentationsForUserInKeycloak(user)).isEmpty();
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value());
-        }
-
-        @Test
-        void should_return_404_when_removing_multiple_and_authority_not_found() {
-            final var state = persistState(randomizeState());
-            final var authority = getRandomAuthority();
-            final var user = persistUser(randomizeUser(state), authority);
-
-            final ProblemDetail result = restTestClient
-                    .delete()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/{userId}/authorities")
-                            .queryParam("ids", String.join(",", authority, "whatever"))
-                            .build(user.getUuid())
-                    )
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNotFound()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            final List<RoleRepresentation> assignedRoles = getRoleRepresentationsForUserInKeycloak(user);
-            assertThat(assignedRoles).hasSize(1);
-            assertThat(assignedRoles.stream().anyMatch(r -> authority.equals(r.getName()))).isTrue();
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value());
-        }
-
-        @Test
         void should_return_403_when_not_permitted_due_to_insufficient_role() {
             final ProblemDetail result = restTestClient
                     .get()
@@ -1508,347 +659,6 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
             assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
         }
 
-        @Test
-        void should_return_403_when_adding_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var authorities = getRandomAuthorities(2);
-            final var user = persistUser(randomizeUser(state), authorities.getFirst());
-
-            final ProblemDetail result = restTestClient
-                    .put()
-                    .uri("/{userId}/authorities/{id}", user.getUuid(), getRandomAuthority())
-                    .header(HttpHeaders.AUTHORIZATION, obtainUserAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isForbidden()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(repository.count()).isEqualTo(1);
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
-        }
-
-        @Test
-        void should_return_403_when_adding_not_permitted_due_to_insufficient_role() {
-            final ProblemDetail result = restTestClient
-                    .put()
-                    .uri("/{userId}/authorities/{id}", UUID.randomUUID(), getRandomAuthority())
-                    .header(HttpHeaders.AUTHORIZATION, obtainUserAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isForbidden()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(repository.count()).isZero();
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
-        }
-
-        @Test
-        void should_return_403_when_adding_multiple_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var authorities = getRandomAuthorities(2);
-            final var user = persistUser(randomizeUser(state));
-
-            final ProblemDetail result = restTestClient
-                    .put()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/{userId}/authorities")
-                            .queryParam("ids", String.join(",", authorities))
-                            .build(user.getUuid())
-                    )
-                    .header(HttpHeaders.AUTHORIZATION, obtainUserAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isForbidden()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(repository.count()).isEqualTo(1);
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
-        }
-
-        @Test
-        void should_return_403_when_adding_multiple_not_permitted_due_to_insufficient_role() {
-            final ProblemDetail result = restTestClient
-                    .put()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/{userId}/authorities")
-                            .queryParam("ids", String.join(",", "1", "2"))
-                            .build(UUID.randomUUID())
-                    )
-                    .header(HttpHeaders.AUTHORIZATION, obtainUserAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isForbidden()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(repository.count()).isZero();
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
-        }
-
-        @Test
-        void should_return_403_when_deleting_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var authority = getRandomAuthority();
-            final var user = persistUser(randomizeUser(state), authority);
-
-            final ProblemDetail result = restTestClient
-                    .delete()
-                    .uri("/{userId}/authorities/{id}", user.getUuid(), authority)
-                    .header(HttpHeaders.AUTHORIZATION, obtainUserAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isForbidden()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(repository.count()).isEqualTo(1);
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
-        }
-
-        @Test
-        void should_return_403_when_deleting_not_permitted_due_to_insufficient_role() {
-            final ProblemDetail result = restTestClient
-                    .delete()
-                    .uri("/{userId}/authorities/{id}", UUID.randomUUID(), getRandomAuthority())
-                    .header(HttpHeaders.AUTHORIZATION, obtainUserAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isForbidden()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(repository.count()).isZero();
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
-        }
-
-        @Test
-        void should_return_403_when_deleting_multiple_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var authorities = getRandomAuthorities(2);
-            final var user = persistUser(randomizeUser(state), authorities.getFirst(), authorities.get(1));
-
-            final ProblemDetail result = restTestClient
-                    .delete()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/{userId}/authorities")
-                            .queryParam("ids", String.join(",", authorities))
-                            .build(user.getUuid())
-                    )
-                    .header(HttpHeaders.AUTHORIZATION, obtainUserAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isForbidden()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(repository.count()).isEqualTo(1);
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
-        }
-
-        @Test
-        void should_return_403_when_deleting_multiple_not_permitted_due_to_insufficient_role() {
-            final ProblemDetail result = restTestClient
-                    .delete()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/{userId}/authorities")
-                            .queryParam("ids", String.join(",", "1", "2"))
-                            .build(UUID.randomUUID())
-                    )
-                    .header(HttpHeaders.AUTHORIZATION, obtainUserAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isForbidden()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(repository.count()).isZero();
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
-        }
-    }
-
-    @Nested
-    @DisplayName("State")
-    class StateTests {
-
-        @Test
-        void should_return_404() {
-            restTestClient
-                    .get()
-                    .uri("/{userId}/state", UUID.randomUUID())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNotFound();
-        }
-
-        @Test
-        void should_return() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            final StateDto result = restTestClient
-                    .get()
-                    .uri("/{userId}/state", user.getUuid())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isOk()
-                    .expectBody(StateDto.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(result).isNotNull();
-            assertThat(result.getId()).isEqualTo(user.getState().getId());
-        }
-
-        @Test
-        void should_set_and_return_204() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-            final var newState = persistState(randomizeState());
-            newState.setEnabled(!state.getEnabled());
-            stateRepository.save(newState);
-
-            restTestClient
-                    .put()
-                    .uri("/{userId}/state/{id}", user.getUuid(), newState.getId())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNoContent();
-
-            assertThat(repository.findById(user.getId()).map(User::getState).orElseThrow(() -> new RuntimeException("User not found"))).isEqualTo(newState);
-            assertThat(getUserRepresentationForUserInKeycloak(user).isEnabled()).isEqualTo(newState.getEnabled());
-        }
-
-        @Test
-        void should_return_404_when_setting_and_user_not_found() {
-            final var state = persistState(randomizeState());
-
-            final ProblemDetail result = restTestClient
-                    .put()
-                    .uri("/{userId}/state/{id}", UUID.randomUUID(), state.getId())
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNotFound()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value());
-        }
-
-        @Test
-        void should_return_404_when_setting_and_state_not_found() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            final ProblemDetail result = restTestClient
-                    .put()
-                    .uri("/{userId}/state/{id}", user.getUuid(), "whatever")
-                    .header(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isNotFound()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.NOT_FOUND.value());
-        }
-
-        @Test
-        void should_return_403_when_not_permitted_due_to_insufficient_role() {
-            final ProblemDetail result = restTestClient
-                    .get()
-                    .uri("/{userId}/state", UUID.randomUUID())
-                    .header(HttpHeaders.AUTHORIZATION, obtainUserAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isForbidden()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
-        }
-
-        @Test
-        void should_return_403_when_setting_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-            final var newState = persistState(randomizeState());
-
-            final ProblemDetail result = restTestClient
-                    .put()
-                    .uri("/{userId}/state/{id}", user.getUuid(), newState.getId())
-                    .header(HttpHeaders.AUTHORIZATION, obtainUserAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isForbidden()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
-        }
-
-        @Test
-        void should_return_403_when_setting_not_permitted_due_to_insufficient_role() {
-            final ProblemDetail result = restTestClient
-                    .put()
-                    .uri("/{userId}/state/{id}", UUID.randomUUID(), UUID.randomUUID())
-                    .header(HttpHeaders.AUTHORIZATION, obtainUserAccessToken())
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .apiVersion("1.0")
-                    .exchange()
-                    .expectStatus().isForbidden()
-                    .expectBody(ProblemDetail.class)
-                    .returnResult()
-                    .getResponseBody();
-
-            assertThat(result).isNotNull();
-            assertThat(result.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
-        }
     }
 
     @Nested
@@ -1869,8 +679,7 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void should_return() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
             final var spexare = persistSpexare(randomizeSpexare());
             user.setSpexare(spexare);
             repository.save(user);
@@ -1893,8 +702,7 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void should_add_and_return_204() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
             final var spexare = persistSpexare(randomizeSpexare());
 
             restTestClient
@@ -1931,8 +739,7 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void should_return_404_when_adding_and_spexare_not_found() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
 
             final ProblemDetail result = restTestClient
                     .put()
@@ -1952,8 +759,7 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void should_remove_and_return_204() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
             final var spexare = persistSpexare(randomizeSpexare());
             user.setSpexare(spexare);
             repository.save(user);
@@ -2008,8 +814,7 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void should_return_403_when_adding_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
             final var spexare = persistSpexare(randomizeSpexare());
 
             final ProblemDetail result = restTestClient
@@ -2048,8 +853,7 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void should_return_403_when_removing_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
             final var spexare = persistSpexare(randomizeSpexare());
 
             final ProblemDetail result = restTestClient
@@ -2093,13 +897,10 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void should_add_new_role_members_remove_users_deleted_in_keycloak_and_keep_the_rest() {
-            final var initialState = randomizeState();
-            initialState.setInitial(true);
-            persistState(initialState);
 
             final var newMember = persistUserInKeycloak(AUTHORITY_USER);
-            final var withoutRoles = persistUser(randomizeUser(initialState));
-            final var deletedInKeycloak = randomizeUser(initialState);
+            final var withoutRoles = persistUser(randomizeUser());
+            final var deletedInKeycloak = randomizeUser();
             deletedInKeycloak.setId(null);
             deletedInKeycloak.setExternalId(UUID.randomUUID().toString());
             repository.save(deletedInKeycloak);
@@ -2113,9 +914,6 @@ class UserApiIntegrationTest extends AbstractIntegrationTest {
 
         @Test
         void should_not_import_the_fgv_revival_service_account() {
-            final var initialState = randomizeState();
-            initialState.setInitial(true);
-            persistState(initialState);
 
             final var serviceAccount = keycloakAdminClient.realm(keycloakRealm).users()
                     .search("service-account-fgv-revival-service").getFirst();

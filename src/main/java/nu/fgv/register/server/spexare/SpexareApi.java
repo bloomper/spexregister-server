@@ -277,7 +277,7 @@ public class SpexareApi {
                 .body(new ByteArrayResource(image.getFirst()));
     }
 
-    @RequestMapping(value = "/{spexareId}/image", method = {RequestMethod.POST, RequestMethod.PUT}, consumes = {MediaType.IMAGE_PNG_VALUE, MediaType.IMAGE_JPEG_VALUE, MediaType.IMAGE_GIF_VALUE, FileUtil.IMAGE_SVG_VALUE})
+    @RequestMapping(value = "/{spexareId}/image", method = {RequestMethod.POST, RequestMethod.PUT}, consumes = {MediaType.IMAGE_PNG_VALUE, MediaType.IMAGE_JPEG_VALUE, FileUtil.IMAGE_WEBP_VALUE, MediaType.IMAGE_GIF_VALUE, FileUtil.IMAGE_TIFF_VALUE, FileUtil.IMAGE_HEIC_VALUE, FileUtil.IMAGE_HEIF_VALUE, FileUtil.IMAGE_SVG_VALUE})
     @RequiresAdminOrEditorOrUser
     public ResponseEntity<Object> uploadImage(@PathVariable final UUID spexareId, @RequestBody final byte[] file) {
         service.saveImage(spexareId, file);

@@ -36,9 +36,9 @@ public class UserMcpTools {
     private final UserService service;
 
     @McpTool(name = "get_user_statistics", description = """
-            Get aggregated user counts: number of users per state and number of self-registered accounts \
-            waiting for approval. Individual users cannot be viewed or managed through this server; \
-            approvals and access changes are done in the web application. Requires the ADMIN role.""",
+            Get aggregated user counts: number of users, how many of them are not linked to a spexare, and \
+            number of self-registered accounts waiting for approval. Individual users cannot be viewed or managed \
+            through this server; accounts, approvals and access are managed in Medlemskap. Requires the ADMIN role.""",
             annotations = @McpAnnotations(readOnlyHint = true, destructiveHint = false, openWorldHint = false))
     public UserStatisticsDto getUserStatistics() {
         return service.getStatistics();

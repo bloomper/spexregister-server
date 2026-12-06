@@ -22,8 +22,6 @@ import nu.fgv.register.server.impex.exporting.ExportEngine;
 import nu.fgv.register.server.impex.exporting.ExportHolder;
 import nu.fgv.register.server.user.authority.AuthorityImpexDto;
 import nu.fgv.register.server.user.authority.AuthorityService;
-import nu.fgv.register.server.user.state.StateImpexDto;
-import nu.fgv.register.server.user.state.StateService;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
@@ -34,7 +32,6 @@ import java.util.stream.StreamSupport;
 
 import static nu.fgv.register.server.user.UserMapper.USER_MAPPER;
 import static nu.fgv.register.server.user.authority.AuthorityMapper.AUTHORITY_MAPPER;
-import static nu.fgv.register.server.user.state.StateMapper.STATE_MAPPER;
 
 /**
  * Exports users to Excel.
@@ -48,16 +45,13 @@ public class UserExportService extends AbstractExportService {
 
     private final UserService service;
     private final AuthorityService authorityService;
-    private final StateService stateService;
 
     public UserExportService(final UserService service,
                              final AuthorityService authorityService,
-                             final List<ExportEngine> engines,
-                             final StateService stateService) {
+                             final List<ExportEngine> engines) {
         super(engines);
         this.service = service;
         this.authorityService = authorityService;
-        this.stateService = stateService;
     }
 
     @Override
@@ -68,7 +62,7 @@ public class UserExportService extends AbstractExportService {
                 ExportHolder.of(
                         toImpexDto(users, user -> {
                             final UserKeycloakData data = service.getKeycloakDataByUser(user);
-                            return USER_MAPPER.toImpexDto(user, data != null ? data.representation() : null, STATE_MAPPER.toDto(user.getState()));
+                            return USER_MAPPER.toImpexDto(user, data != null ? data.representation() : null);
                         }),
                         UserImpexDto.class
                 ),
@@ -84,11 +78,6 @@ public class UserExportService extends AbstractExportService {
                                             .map(auth -> AUTHORITY_MAPPER.toImpexDto(user, auth));
                                 }).iterator(),
                         AuthorityImpexDto.class
-                ),
-                ExportHolder.of(
-                        toImpexDto(stateService.findAll(Sort.by(Sort.Direction.ASC, "id")), STATE_MAPPER::toImpexDto),
-                        StateImpexDto.class,
-                        true
                 ),
                 ExportHolder.of(
                         toImpexDto(authorityService.findAll(Sort.by(Sort.Direction.ASC, "id")), AUTHORITY_MAPPER::toImpexDto),

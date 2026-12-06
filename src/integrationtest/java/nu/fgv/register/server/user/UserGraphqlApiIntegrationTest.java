@@ -22,8 +22,6 @@ import nu.fgv.register.server.spexare.SpexareRepository;
 import nu.fgv.register.server.user.authority.Authority;
 import nu.fgv.register.server.user.authority.AuthorityDto;
 import nu.fgv.register.server.user.authority.AuthorityRepository;
-import nu.fgv.register.server.user.state.State;
-import nu.fgv.register.server.user.state.StateRepository;
 import nu.fgv.register.server.util.AbstractAuditable;
 import nu.fgv.register.server.util.AbstractGraphqlIntegrationTest;
 import nu.fgv.register.server.util.randomizer.LabelsRandomizer;
@@ -84,7 +82,6 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
     private final EasyRandom random;
     private final UserRepository repository;
     private final AuthorityRepository authorityRepository;
-    private final StateRepository stateRepository;
     private final SpexareRepository spexareRepository;
 
     private final EmailRandomizer emailRandomizer = new EmailRandomizer();
@@ -97,13 +94,11 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
                                          final String keycloakClientId,
                                          final UserRepository repository,
                                          final AuthorityRepository authorityRepository,
-                                         final StateRepository stateRepository,
                                          final SpexareRepository spexareRepository,
                                          final ObjectMapper objectMapper) {
         super(jdbcClient, keycloakAdminClient, keycloakClientId, objectMapper);
         this.repository = repository;
         this.authorityRepository = authorityRepository;
-        this.stateRepository = stateRepository;
         this.spexareRepository = spexareRepository;
 
         final EasyRandomParameters parameters = RandomizerSupport.parameters();
@@ -141,19 +136,15 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
                         .build()
         );
 
-        JdbcTestUtils.deleteFromTables(jdbcClient, "user", "state", "spexare", "user_audit", "state_audit", "spexare_audit");
+        JdbcTestUtils.deleteFromTables(jdbcClient, "user", "spexare", "user_audit", "spexare_audit");
     }
 
     @AfterEach
     void tearDown() {
     }
 
-    private User randomizeUser(final State state) {
-        final var user = random.nextObject(User.class);
-
-        user.setState(state);
-
-        return user;
+    private User randomizeUser() {
+        return random.nextObject(User.class);
     }
 
     private User persistUser(final User user, final String... roles) {
@@ -279,14 +270,6 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
         return authorityRepository.save(authority);
     }
 
-    private State randomizeState() {
-        return random.nextObject(State.class);
-    }
-
-    private State persistState(final State state) {
-        return stateRepository.save(state);
-    }
-
     private Spexare randomizeSpexare() {
         return random.nextObject(Spexare.class);
     }
@@ -318,8 +301,7 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
 
         @Test
         void should_return_one() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
 
             httpGraphQlTester
                     .mutate()
@@ -337,9 +319,8 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
         @Test
         void should_return_many() {
             final int size = 42;
-            final var state = persistState(randomizeState());
             IntStream.range(0, size).forEach(i -> {
-                final var user = persistUser(randomizeUser(state));
+                final var user = persistUser(randomizeUser());
             });
 
             httpGraphQlTester
@@ -381,9 +362,8 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
 
         @Test
         void should_find_by_email() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-            persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
+            persistUser(randomizeUser());
             final String email = keycloakAdminClient.realm(keycloakRealm).users().get(user.getExternalId()).toRepresentation().getEmail();
 
             final List<UserDto> result = httpGraphQlTester
@@ -404,13 +384,12 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
 
         @Test
         void should_find_by_spexare_name() {
-            final var state = persistState(randomizeState());
             final var spexare = randomizeSpexare();
             spexare.setFirstName("Zebulon");
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
             user.setSpexare(persistSpexare(spexare));
             repository.save(user);
-            persistUser(randomizeUser(state));
+            persistUser(randomizeUser());
 
             final List<UserDto> result = httpGraphQlTester
                     .mutate()
@@ -430,8 +409,7 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
 
         @Test
         void should_return_the_first_users_when_blank() {
-            final var state = persistState(randomizeState());
-            IntStream.range(0, 3).forEach(_ -> persistUser(randomizeUser(state)));
+            IntStream.range(0, 3).forEach(_ -> persistUser(randomizeUser()));
 
             httpGraphQlTester
                     .mutate()
@@ -588,11 +566,10 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
         }
 
         private List<UUID> persistPermittedUsers(final int size) {
-            final var state = persistState(randomizeState());
 
             return IntStream.range(0, size)
                     .mapToObj(_ -> {
-                        final var user = persistUser(randomizeUser(state));
+                        final var user = persistUser(randomizeUser());
                         return user.getUuid();
                     })
                     .toList();
@@ -605,8 +582,7 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
 
         @Test
         void should_return_zero() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
 
             httpGraphQlTester
                     .mutate()
@@ -624,8 +600,7 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
 
         @Test
         void should_return_one() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
 
             httpGraphQlTester
                     .mutate()
@@ -644,10 +619,9 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
         @Test
         void should_return_many() {
             final int size = 42;
-            final var state = persistState(randomizeState());
             final List<String> externalIds = new ArrayList<>();
             IntStream.range(0, size).forEach(i -> {
-                final var user = persistUser(randomizeUser(state));
+                final var user = persistUser(randomizeUser());
                 externalIds.add(user.getExternalId());
             });
 
@@ -685,64 +659,11 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
     }
 
     @Nested
-    @DisplayName("Create")
-    class CreateTests {
-
-        @Test
-        void should_create() {
-            final UserCreateDto dto = random.nextObject(UserCreateDto.class);
-            final var state = persistState(randomizeState());
-            state.setInitial(true);
-            stateRepository.save(state);
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userCreate")
-                    .variables(objectMapper.convertValue(dto, new TypeReference<>() {
-                    }))
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("userCreate", result -> result
-                            .path("email").entity(String.class).isEqualTo(dto.email())
-                    );
-
-            assertThat(repository.count()).isEqualTo(1);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-        }
-
-        @Test
-        void should_return_FORBIDDEN_when_not_permitted() {
-            final UserCreateDto dto = random.nextObject(UserCreateDto.class);
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainUserAccessToken()))
-                    .build()
-                    .documentName("user/userCreate")
-                    .variables(objectMapper.convertValue(dto, new TypeReference<>() {
-                    }))
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.FORBIDDEN.toString()))
-                    )
-                    .path("userCreate")
-                    .valueIsNull();
-
-            assertThat(repository.count()).isZero();
-        }
-    }
-
-    @Nested
     @DisplayName("Retrieve")
     class RetrieveTests {
         @Test
         void should_return_found() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
 
             httpGraphQlTester
                     .mutate()
@@ -794,251 +715,12 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
     }
 
     @Nested
-    @DisplayName("Update")
-    class UpdateTests {
-
-        @Test
-        void should_update() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            final UserDto before = httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/user")
-                    .variable("id", user.getUuid())
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("user")
-                    .entity(UserDto.class)
-                    .get();
-
-            final UserUpdateDto dto = UserUpdateDto.builder()
-                    .id(before.getId())
-                    .email("a" + before.getEmail())
-                    .build();
-
-            final UserDto updated = httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userUpdate")
-                    .variables(objectMapper.convertValue(dto, new TypeReference<>() {
-                    }))
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("userUpdate", result -> result
-                            .path("email").entity(String.class).isEqualTo(dto.email())
-                    )
-                    .entity(UserDto.class)
-                    .get();
-
-            final UserDto after = httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/user")
-                    .variable("id", user.getUuid())
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("user")
-                    .entity(UserDto.class)
-                    .get();
-
-            assertThat(after)
-                    .usingRecursiveComparison()
-                    .ignoringFields("createdBy", "createdAt", "lastModifiedBy", "lastModifiedAt")
-                    .isEqualTo(updated);
-            assertThat(repository.count()).isEqualTo(1);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-        }
-
-        @Test
-        void should_return_NOT_FOUND_when_not_found() {
-            final UserUpdateDto dto = random.nextObject(UserUpdateDto.class);
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userUpdate")
-                    .variables(objectMapper.convertValue(dto, new TypeReference<>() {
-                    }))
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.NOT_FOUND.toString()))
-                    )
-                    .path("userUpdate")
-                    .valueIsNull();
-
-            assertThat(repository.count()).isZero();
-            assertThat(getUsersCountInKeycloak()).isEqualTo(PRE_CREATED_USERS_IN_KEYCLOAK);
-        }
-
-        @Test
-        void should_return_FORBIDDEN_when_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            final UserDto before = httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/user")
-                    .variable("id", user.getUuid())
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("user")
-                    .entity(UserDto.class)
-                    .get();
-
-            final UserUpdateDto dto = UserUpdateDto.builder()
-                    .id(before.getId())
-                    .email("a" + before.getEmail())
-                    .build();
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainUserAccessToken()))
-                    .build()
-                    .documentName("user/userUpdate")
-                    .variables(objectMapper.convertValue(dto, new TypeReference<>() {
-                    }))
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.FORBIDDEN.toString()))
-                    )
-                    .path("userUpdate")
-                    .valueIsNull();
-
-            assertThat(repository.count()).isEqualTo(1);
-        }
-
-        @Test
-        void should_return_FORBIDDEN_when_not_permitted_due_to_insufficient_role() {
-            final UserUpdateDto dto = random.nextObject(UserUpdateDto.class);
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainUserAccessToken()))
-                    .build()
-                    .documentName("user/userUpdate")
-                    .variables(objectMapper.convertValue(dto, new TypeReference<>() {
-                    }))
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.FORBIDDEN.toString()))
-                    )
-                    .path("userUpdate")
-                    .valueIsNull();
-
-            assertThat(repository.count()).isZero();
-        }
-    }
-
-    @Nested
-    @DisplayName("Delete")
-    class DeleteTests {
-
-        @Test
-        void should_delete() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userDelete")
-                    .variable("id", user.getUuid())
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("userDelete")
-                    .valueIsNull();
-
-            assertThat(repository.count()).isZero();
-            assertThat(getUsersCountInKeycloak()).isEqualTo(PRE_CREATED_USERS_IN_KEYCLOAK);
-        }
-
-        @Test
-        void should_return_NOT_FOUND_when_not_found() {
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userDelete")
-                    .variable("id", UUID.randomUUID())
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.NOT_FOUND.toString()))
-                    )
-                    .path("userDelete")
-                    .valueIsNull();
-
-            assertThat(repository.count()).isZero();
-            assertThat(getUsersCountInKeycloak()).isEqualTo(PRE_CREATED_USERS_IN_KEYCLOAK);
-        }
-
-        @Test
-        void should_return_FORBIDDEN_when_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainUserAccessToken()))
-                    .build()
-                    .documentName("user/userDelete")
-                    .variable("id", user.getUuid())
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.FORBIDDEN.toString()))
-                    )
-                    .path("userDelete")
-                    .valueIsNull();
-
-            assertThat(repository.count()).isEqualTo(1);
-        }
-
-        @Test
-        void should_return_FORBIDDEN_when_not_permitted_due_to_insufficient_role() {
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainUserAccessToken()))
-                    .build()
-                    .documentName("user/userDelete")
-                    .variable("id", UUID.randomUUID())
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.FORBIDDEN.toString()))
-                    )
-                    .path("userDelete")
-                    .valueIsNull();
-
-            assertThat(repository.count()).isZero();
-        }
-    }
-
-    @Nested
     @DisplayName("Authorities")
     class AuthorityTests {
 
         @Test
         void should_return_zero() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
 
             httpGraphQlTester
                     .mutate()
@@ -1059,9 +741,8 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
 
         @Test
         void should_return_one() {
-            final var state = persistState(randomizeState());
             final var authority = getRandomAuthority();
-            final var user = persistUser(randomizeUser(state), authority);
+            final var user = persistUser(randomizeUser(), authority);
 
             httpGraphQlTester
                     .mutate()
@@ -1084,9 +765,8 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
 
         @Test
         void should_return_many() {
-            final var state = persistState(randomizeState());
             final var authorities = getRandomAuthorities(2);
-            final var user = persistUser(randomizeUser(state), authorities.getFirst(), authorities.get(1));
+            final var user = persistUser(randomizeUser(), authorities.getFirst(), authorities.get(1));
 
             httpGraphQlTester
                     .mutate()
@@ -1106,451 +786,6 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
             assertThat(assignedRoles).hasSize(2);
             assertThat(assignedRoles.stream().anyMatch(r -> authorities.getFirst().equals(r.getName()))).isTrue();
             assertThat(assignedRoles.stream().anyMatch(r -> authorities.get(1).equals(r.getName()))).isTrue();
-        }
-
-        @Test
-        void should_add() {
-            final var state = persistState(randomizeState());
-            final var authorities = getRandomAuthorities(1);
-            final var user = persistUser(randomizeUser(state));
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/user")
-                    .variable("id", user.getUuid())
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("user.authorities")
-                    .entityList(AuthorityDto.class)
-                    .hasSize(0);
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userAuthorityAdd")
-                    .variable("userId", user.getUuid())
-                    .variable("id", authorities.getFirst())
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("userAuthorityAdd")
-                    .valueIsNull();
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/user")
-                    .variable("id", user.getUuid())
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("user.authorities")
-                    .entityList(AuthorityDto.class)
-                    .hasSize(1);
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            final List<RoleRepresentation> assignedRoles = getRoleRepresentationsForUserInKeycloak(user);
-            assertThat(assignedRoles).hasSize(1);
-            assertThat(assignedRoles.stream().anyMatch(r -> authorities.getFirst().equals(r.getName()))).isTrue();
-        }
-
-        @Test
-        void should_return_NOT_FOUND_when_adding_and_user_not_found() {
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userAuthorityAdd")
-                    .variable("userId", UUID.randomUUID())
-                    .variable("id", getRandomAuthority())
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.NOT_FOUND.toString()))
-                    )
-                    .path("userAuthorityAdd")
-                    .valueIsNull();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(PRE_CREATED_USERS_IN_KEYCLOAK);
-        }
-
-        @Test
-        void should_return_NOT_FOUND_when_adding_and_authority_not_found() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userAuthorityAdd")
-                    .variable("userId", user.getUuid())
-                    .variable("id", "whatever")
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.NOT_FOUND.toString()))
-                    )
-                    .path("userAuthorityAdd")
-                    .valueIsNull();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(getRoleRepresentationsForUserInKeycloak(user)).isEmpty();
-        }
-
-        @Test
-        void should_add_multiple() {
-            final var state = persistState(randomizeState());
-            final var authorities = getRandomAuthorities(2);
-            final var user = persistUser(randomizeUser(state));
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/user")
-                    .variable("id", user.getUuid())
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("user.authorities")
-                    .entityList(AuthorityDto.class)
-                    .hasSize(0);
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userAuthoritiesAdd")
-                    .variable("userId", user.getUuid())
-                    .variable("ids", authorities)
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("userAuthoritiesAdd")
-                    .valueIsNull();
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/user")
-                    .variable("id", user.getUuid())
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("user.authorities")
-                    .entityList(AuthorityDto.class)
-                    .hasSize(2);
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            final List<RoleRepresentation> assignedRoles = getRoleRepresentationsForUserInKeycloak(user);
-            assertThat(assignedRoles).hasSize(2);
-            assertThat(assignedRoles.stream().anyMatch(r -> authorities.getFirst().equals(r.getName()))).isTrue();
-            assertThat(assignedRoles.stream().anyMatch(r -> authorities.get(1).equals(r.getName()))).isTrue();
-        }
-
-        @Test
-        void should_return_NOT_FOUND_when_adding_multiple_and_user_not_found() {
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userAuthoritiesAdd")
-                    .variable("userId", UUID.randomUUID())
-                    .variable("ids", List.of(getRandomAuthority(), getRandomAuthority()))
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.NOT_FOUND.toString()))
-                    )
-                    .path("userAuthoritiesAdd")
-                    .valueIsNull();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(PRE_CREATED_USERS_IN_KEYCLOAK);
-        }
-
-        @Test
-        void should_return_NOT_FOUND_when_adding_multiple_and_authorities_not_found() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userAuthoritiesAdd")
-                    .variable("userId", UUID.randomUUID())
-                    .variable("ids", List.of("whatever1", "whatever2"))
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.NOT_FOUND.toString()))
-                    )
-                    .path("userAuthoritiesAdd")
-                    .valueIsNull();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(getRoleRepresentationsForUserInKeycloak(user)).isEmpty();
-        }
-
-        @Test
-        void should_return_NOT_FOUND_when_adding_multiple_and_authority_not_found() {
-            final var state = persistState(randomizeState());
-            final var authority = getRandomAuthority();
-            final var user = persistUser(randomizeUser(state));
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userAuthoritiesAdd")
-                    .variable("userId", UUID.randomUUID())
-                    .variable("ids", List.of(authority, "whatever2"))
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.NOT_FOUND.toString()))
-                    )
-                    .path("userAuthoritiesAdd")
-                    .valueIsNull();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(getRoleRepresentationsForUserInKeycloak(user)).isEmpty();
-        }
-
-        @Test
-        void should_remove() {
-            final var state = persistState(randomizeState());
-            final var authority = getRandomAuthority();
-            final var user = persistUser(randomizeUser(state), authority);
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/user")
-                    .variable("id", user.getUuid())
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("user.authorities")
-                    .entityList(AuthorityDto.class)
-                    .hasSize(1);
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userAuthorityRemove")
-                    .variable("userId", user.getUuid())
-                    .variable("id", authority)
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("userAuthorityRemove")
-                    .valueIsNull();
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/user")
-                    .variable("id", user.getUuid())
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("user.authorities")
-                    .entityList(AuthorityDto.class)
-                    .hasSize(0);
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(getRoleRepresentationsForUserInKeycloak(user)).isEmpty();
-        }
-
-        @Test
-        void should_return_NOT_FOUND_when_removing_and_user_not_found() {
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userAuthorityRemove")
-                    .variable("userId", UUID.randomUUID())
-                    .variable("id", getRandomAuthority())
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.NOT_FOUND.toString()))
-                    )
-                    .path("userAuthorityRemove")
-                    .valueIsNull();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(PRE_CREATED_USERS_IN_KEYCLOAK);
-        }
-
-        @Test
-        void should_return_NOT_FOUND_when_removing_and_authority_not_found() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userAuthorityRemove")
-                    .variable("userId", user.getUuid())
-                    .variable("id", "whatever")
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.NOT_FOUND.toString()))
-                    )
-                    .path("userAuthorityRemove")
-                    .valueIsNull();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(getRoleRepresentationsForUserInKeycloak(user)).isEmpty();
-        }
-
-        @Test
-        void should_remove_multiple() {
-            final var state = persistState(randomizeState());
-            final var authorities = getRandomAuthorities(2);
-            final var user = persistUser(randomizeUser(state), authorities.getFirst(), authorities.get(1));
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/user")
-                    .variable("id", user.getUuid())
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("user.authorities")
-                    .entityList(AuthorityDto.class)
-                    .hasSize(2);
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userAuthoritiesRemove")
-                    .variable("userId", user.getUuid())
-                    .variable("ids", List.of(authorities.getFirst(), authorities.get(1)))
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("userAuthoritiesRemove")
-                    .valueIsNull();
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/user")
-                    .variable("id", user.getUuid())
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("user.authorities")
-                    .entityList(AuthorityDto.class)
-                    .hasSize(0);
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(getRoleRepresentationsForUserInKeycloak(user)).isEmpty();
-        }
-
-        @Test
-        void should_return_NOT_FOUND_when_removing_multiple_and_user_not_found() {
-            final var authorities = getRandomAuthorities(2);
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userAuthoritiesRemove")
-                    .variable("userId", UUID.randomUUID())
-                    .variable("ids", List.of(authorities.getFirst(), authorities.get(1)))
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.NOT_FOUND.toString()))
-                    )
-                    .path("userAuthoritiesRemove")
-                    .valueIsNull();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(PRE_CREATED_USERS_IN_KEYCLOAK);
-        }
-
-        @Test
-        void should_return_NOT_FOUND_when_removing_multiple_and_authorities_not_found() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userAuthoritiesRemove")
-                    .variable("userId", user.getUuid())
-                    .variable("ids", List.of("whatever1", "whatever2"))
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.NOT_FOUND.toString()))
-                    )
-                    .path("userAuthoritiesRemove")
-                    .valueIsNull();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            assertThat(getRoleRepresentationsForUserInKeycloak(user)).isEmpty();
-        }
-
-        @Test
-        void should_return_NOT_FOUND_when_removing_multiple_and_authority_not_found() {
-            final var state = persistState(randomizeState());
-            final var authority = getRandomAuthority();
-            final var user = persistUser(randomizeUser(state), authority);
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userAuthoritiesRemove")
-                    .variable("userId", user.getUuid())
-                    .variable("ids", List.of(authority, "whatever2"))
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.NOT_FOUND.toString()))
-                    )
-                    .path("userAuthoritiesRemove")
-                    .valueIsNull();
-
-            assertThat(authorityRepository.count()).isEqualTo(3);
-            assertThat(getUsersCountInKeycloak()).isEqualTo(1 + PRE_CREATED_USERS_IN_KEYCLOAK);
-            final List<RoleRepresentation> assignedRoles = getRoleRepresentationsForUserInKeycloak(user);
-            assertThat(assignedRoles).hasSize(1);
-            assertThat(assignedRoles.stream().anyMatch(r -> authority.equals(r.getName()))).isTrue();
         }
 
         @Test
@@ -1572,337 +807,6 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
             assertThat(repository.count()).isZero();
         }
 
-        @Test
-        void should_return_FORBIDDEN_when_adding_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var authorities = getRandomAuthorities(2);
-            final var user = persistUser(randomizeUser(state), authorities.getFirst());
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainUserAccessToken()))
-                    .build()
-                    .documentName("user/userAuthorityAdd")
-                    .variable("userId", user.getUuid())
-                    .variable("id", getRandomAuthority())
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.FORBIDDEN.toString()))
-                    )
-                    .path("userAuthorityAdd")
-                    .valueIsNull();
-
-            assertThat(repository.count()).isEqualTo(1);
-        }
-
-        @Test
-        void should_return_FORBIDDEN_when_adding_not_permitted_due_to_insufficient_role() {
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainUserAccessToken()))
-                    .build()
-                    .documentName("user/userAuthorityAdd")
-                    .variable("userId", UUID.randomUUID())
-                    .variable("id", getRandomAuthority())
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.FORBIDDEN.toString()))
-                    )
-                    .path("userAuthorityAdd")
-                    .valueIsNull();
-
-            assertThat(repository.count()).isZero();
-        }
-
-        @Test
-        void should_return_FORBIDDEN_when_adding_multiple_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var authorities = getRandomAuthorities(2);
-            final var user = persistUser(randomizeUser(state));
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainUserAccessToken()))
-                    .build()
-                    .documentName("user/userAuthoritiesAdd")
-                    .variable("userId", user.getUuid())
-                    .variable("ids", authorities)
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.FORBIDDEN.toString()))
-                    )
-                    .path("userAuthoritiesAdd")
-                    .valueIsNull();
-
-            assertThat(repository.count()).isEqualTo(1);
-        }
-
-        @Test
-        void should_return_FORBIDDEN_when_adding_multiple_not_permitted_due_to_insufficient_role() {
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainUserAccessToken()))
-                    .build()
-                    .documentName("user/userAuthoritiesAdd")
-                    .variable("userId", UUID.randomUUID())
-                    .variable("ids", List.of(getRandomAuthority(), getRandomAuthority()))
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.FORBIDDEN.toString()))
-                    )
-                    .path("userAuthoritiesAdd")
-                    .valueIsNull();
-
-            assertThat(repository.count()).isZero();
-        }
-
-        @Test
-        void should_return_FORBIDDEN_when_deleting_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var authority = getRandomAuthority();
-            final var user = persistUser(randomizeUser(state), authority);
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainUserAccessToken()))
-                    .build()
-                    .documentName("user/userAuthorityRemove")
-                    .variable("userId", user.getUuid())
-                    .variable("id", getRandomAuthority())
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.FORBIDDEN.toString()))
-                    )
-                    .path("userAuthorityRemove")
-                    .valueIsNull();
-
-            assertThat(repository.count()).isEqualTo(1);
-        }
-
-        @Test
-        void should_return_FORBIDDEN_when_deleting_not_permitted_due_to_insufficient_role() {
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainUserAccessToken()))
-                    .build()
-                    .documentName("user/userAuthorityRemove")
-                    .variable("userId", UUID.randomUUID())
-                    .variable("id", getRandomAuthority())
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.FORBIDDEN.toString()))
-                    )
-                    .path("userAuthorityRemove")
-                    .valueIsNull();
-
-            assertThat(repository.count()).isZero();
-        }
-
-        @Test
-        void should_return_FORBIDDEN_when_deleting_multiple_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var authorities = getRandomAuthorities(2);
-            final var user = persistUser(randomizeUser(state), authorities.getFirst(), authorities.get(1));
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainUserAccessToken()))
-                    .build()
-                    .documentName("user/userAuthoritiesRemove")
-                    .variable("userId", user.getUuid())
-                    .variable("ids", authorities)
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.FORBIDDEN.toString()))
-                    )
-                    .path("userAuthoritiesRemove")
-                    .valueIsNull();
-
-            assertThat(repository.count()).isEqualTo(1);
-        }
-
-        @Test
-        void should_return_FORBIDDEN_when_deleting_multiple_not_permitted_due_to_insufficient_role() {
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainUserAccessToken()))
-                    .build()
-                    .documentName("user/userAuthoritiesRemove")
-                    .variable("userId", UUID.randomUUID())
-                    .variable("ids", List.of(getRandomAuthority(), getRandomAuthority()))
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.FORBIDDEN.toString()))
-                    )
-                    .path("userAuthoritiesRemove")
-                    .valueIsNull();
-
-            assertThat(repository.count()).isZero();
-        }
-    }
-
-    @Nested
-    @DisplayName("State")
-    class StateTests {
-
-        @Test
-        void should_return() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/user")
-                    .variable("id", user.getUuid())
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("user.state", result -> result
-                            .path("id").entity(String.class).isEqualTo(user.getState().getId())
-                    );
-        }
-
-        @Test
-        void should_set() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-            final var newState = persistState(randomizeState());
-            newState.setEnabled(!state.getEnabled());
-            stateRepository.save(newState);
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/user")
-                    .variable("id", user.getUuid())
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("user.state", result -> result
-                            .path("id").entity(String.class).isEqualTo(state.getId())
-                    );
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userStateSet")
-                    .variable("userId", user.getUuid())
-                    .variable("id", newState.getId())
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("userStateSet")
-                    .valueIsNull();
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/user")
-                    .variable("id", user.getUuid())
-                    .execute()
-                    .errors()
-                    .verify()
-                    .path("user.state", result -> result
-                            .path("id").entity(String.class).isEqualTo(newState.getId())
-                    );
-
-            assertThat(repository.findById(user.getId()).map(User::getState).orElseThrow(() -> new RuntimeException("User not found"))).isEqualTo(newState);
-            assertThat(getUserRepresentationForUserInKeycloak(user).isEnabled()).isEqualTo(newState.getEnabled());
-        }
-
-        @Test
-        void should_return_NOT_FOUND_when_setting_and_user_not_found() {
-            final var state = persistState(randomizeState());
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userStateSet")
-                    .variable("userId", UUID.randomUUID())
-                    .variable("id", state.getId())
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.NOT_FOUND.toString()))
-                    )
-                    .path("userStateSet")
-                    .valueIsNull();
-        }
-
-        @Test
-        void should_return_NOT_FOUND_when_setting_and_state_not_found() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainAdminAccessToken()))
-                    .build()
-                    .documentName("user/userStateSet")
-                    .variable("userId", UUID.randomUUID())
-                    .variable("id", "whatever")
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.NOT_FOUND.toString()))
-                    )
-                    .path("userStateSet")
-                    .valueIsNull();
-        }
-
-        @Test
-        void should_return_FORBIDDEN_when_setting_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
-            final var newState = persistState(randomizeState());
-
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainUserAccessToken()))
-                    .build()
-                    .documentName("user/userStateSet")
-                    .variable("userId", user.getUuid())
-                    .variable("id", newState.getId())
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.FORBIDDEN.toString()))
-                    )
-                    .path("userStateSet")
-                    .valueIsNull();
-        }
-
-        @Test
-        void should_return_FORBIDDEN_when_setting_not_permitted_due_to_insufficient_role() {
-            httpGraphQlTester
-                    .mutate()
-                    .headers(headers -> headers.set(HttpHeaders.AUTHORIZATION, obtainUserAccessToken()))
-                    .build()
-                    .documentName("user/userStateSet")
-                    .variable("userId", UUID.randomUUID())
-                    .variable("id", "whatever")
-                    .execute()
-                    .errors()
-                    .satisfy((errors) -> assertThat(errors)
-                            .anyMatch(error -> error.getExtensions().get("classification").toString().equals(ErrorType.FORBIDDEN.toString()))
-                    )
-                    .path("userStateSet")
-                    .valueIsNull();
-        }
     }
 
     @Nested
@@ -1927,8 +831,7 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
 
         @Test
         void should_set_missing_names_in_keycloak_when_adding() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
             final var spexare = persistSpexare(randomizeSpexare());
 
             addSpexare(user, spexare);
@@ -1940,8 +843,7 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
 
         @Test
         void should_keep_existing_names_in_keycloak_when_adding() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
             final var spexare = persistSpexare(randomizeSpexare());
             final UserResource resource = keycloakAdminClient.realm(keycloakRealm).users().get(user.getExternalId());
             final UserRepresentation existing = resource.toRepresentation();
@@ -1958,8 +860,7 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
 
         @Test
         void should_return() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
             final var spexare = persistSpexare(randomizeSpexare());
             user.setSpexare(spexare);
             repository.save(user);
@@ -1980,8 +881,7 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
 
         @Test
         void should_add() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
             final var spexare = persistSpexare(randomizeSpexare());
 
             httpGraphQlTester
@@ -2047,8 +947,7 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
 
         @Test
         void should_return_NOT_FOUND_when_adding_and_spexare_not_found() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
 
             httpGraphQlTester
                     .mutate()
@@ -2068,8 +967,7 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
 
         @Test
         void should_remove() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
             final var spexare = persistSpexare(randomizeSpexare());
             user.setSpexare(spexare);
             repository.save(user);
@@ -2133,8 +1031,7 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
 
         @Test
         void should_return_FORBIDDEN_when_adding_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
             final var spexare = persistSpexare(randomizeSpexare());
 
             httpGraphQlTester
@@ -2173,8 +1070,7 @@ class UserGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTest {
 
         @Test
         void should_return_FORBIDDEN_when_removing_not_permitted_due_to_insufficient_permission() {
-            final var state = persistState(randomizeState());
-            final var user = persistUser(randomizeUser(state));
+            final var user = persistUser(randomizeUser());
             final var spexare = persistSpexare(randomizeSpexare());
 
             httpGraphQlTester

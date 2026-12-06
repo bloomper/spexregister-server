@@ -98,7 +98,6 @@ public class SampleDataImporter {
     private static final int NUMBER_OF_SAMPLES_SPEXARE_MAX_TASK_ACTIVITIES_PER_ACTIVITY = 3;
     // fgv-infra-deploy's sample members (sample-users.tsv): member01 to member50, the last five disabled
     private static final int NUMBER_OF_SAMPLES_USERS = 50;
-    private static final int NUMBER_OF_SAMPLES_INACTIVE_USERS = 5;
     private static final int SPEXARE_MIN_AGE = 18;
     private static final int SPEXARE_MAX_AGE = 105;
     private static final String SYSTEM_USER = "system";
@@ -861,18 +860,17 @@ public class SampleDataImporter {
         // The user sync may already have made the members users while the spexare were being created
         final String sql = """
                 INSERT INTO user
-                    (uuid, external_id, state_id, spexare_id, created_by, created_at, version)
+                    (uuid, external_id, spexare_id, created_by, created_at, version)
                 VALUES
-                    (UUID(), :externalId, :stateId, :spexareId, :createdBy, :createdAt, 0) AS new
+                    (UUID(), :externalId, :spexareId, :createdBy, :createdAt, 0) AS new
                 ON DUPLICATE KEY UPDATE
-                    state_id = new.state_id, spexare_id = new.spexare_id
+                    spexare_id = new.spexare_id
                 """;
 
         IntStream.rangeClosed(1, NUMBER_OF_SAMPLES_USERS).forEach(i -> {
             jdbcClient
                     .sql(sql)
                     .param("externalId", "00000000-0000-4000-8000-%012d".formatted(1000 + i))
-                    .param("stateId", i > NUMBER_OF_SAMPLES_USERS - NUMBER_OF_SAMPLES_INACTIVE_USERS ? "INACTIVE" : "ACTIVE")
                     .param("spexareId", getRandomSpexareId(spexare, alreadyPickedSpexareIds))
                     .param("createdBy", SYSTEM_USER)
                     .param("createdAt", randomizeCreatedAt())

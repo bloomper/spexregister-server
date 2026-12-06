@@ -27,8 +27,6 @@ class SpexareAutoLinkIntegrationTest extends AbstractIntegrationTest {
     private UserRepository userRepository;
     @Autowired
     private nu.fgv.register.server.spexare.SpexareRepository spexareRepository;
-    @Autowired
-    private nu.fgv.register.server.user.state.StateRepository stateRepository;
 
     @Autowired
     SpexareAutoLinkIntegrationTest(final JdbcClient jdbcClient, final Keycloak keycloakAdminClient, final String keycloakClientId,
@@ -48,7 +46,6 @@ class SpexareAutoLinkIntegrationTest extends AbstractIntegrationTest {
         final User user = new User();
 
         user.setExternalId(UUID.randomUUID().toString());
-        user.setState(stateRepository.findById("ACTIVE").orElseThrow());
         return userRepository.save(user).getUuid();
     }
 
