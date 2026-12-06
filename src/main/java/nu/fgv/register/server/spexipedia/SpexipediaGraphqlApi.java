@@ -61,6 +61,21 @@ public class SpexipediaGraphqlApi {
         return name.isEmpty() ? null : name;
     }
 
+    private static @Nullable String part(final @Nullable String value) {
+        return value == null || value.isBlank() ? null : value.strip();
+    }
+
+    private static Names names(final java.sql.ResultSet rs, final boolean names) throws java.sql.SQLException {
+        if (!names) {
+            return Names.NONE;
+        }
+
+        final String first = rs.getString("first_name");
+        final String last = rs.getString("last_name");
+
+        return new Names(name(first, last), part(first), part(last));
+    }
+
     /**
      * The published spexare who took part in the spex (each a spex or a revival), with their tasks and characters there.
      */
@@ -90,8 +105,10 @@ public class SpexipediaGraphqlApi {
                     final String key = rs.getString("spexare") + "|" + rs.getString("spex");
                     final Participant participant = participants.computeIfAbsent(key, _ -> {
                         try {
+                            final Names given = names(rs, names);
+
                             return new Participant(UUID.fromString(rs.getString("spexare")), rs.getString("nick_name"),
-                                    names ? name(rs.getString("first_name"), rs.getString("last_name")) : null,
+                                    given.name(), given.firstName(), given.lastName(),
                                     UUID.fromString(rs.getString("spex")), new LinkedHashSet<>(), new LinkedHashSet<>());
                         } catch (final java.sql.SQLException e) {
                             throw new IllegalStateException(e);
@@ -121,8 +138,7 @@ public class SpexipediaGraphqlApi {
         }
         return jdbc.sql("SELECT uuid, first_name, last_name, nick_name FROM spexare WHERE published = 1 AND uuid IN (:ids)")
                 .param("ids", ids.stream().limit(MAX_IDS).map(UUID::toString).toList())
-                .query((rs, _) -> new Spexare(UUID.fromString(rs.getString(1)), rs.getString(4),
-                        names ? name(rs.getString(2), rs.getString(3)) : null))
+                .query((rs, _) -> spexare(rs, names))
                 .list();
     }
 
@@ -149,14 +165,28 @@ public class SpexipediaGraphqlApi {
         sql.append(" ORDER BY last_name, first_name LIMIT ").append(Math.clamp(first == null ? 25 : first, 1, MAX_SEARCH));
 
         return jdbc.sql(sql.toString()).params(params)
-                .query((rs, _) -> new Spexare(UUID.fromString(rs.getString(1)), rs.getString(4), name(rs.getString(2), rs.getString(3))))
+                .query((rs, _) -> spexare(rs, true))
                 .list();
     }
 
-    public record Participant(UUID spexareId, @Nullable String nickname, @Nullable String name, UUID spexId,
-                              Set<UUID> taskIds, Set<UUID> characterIds) {
+    private static Spexare spexare(final java.sql.ResultSet rs, final boolean names) throws java.sql.SQLException {
+        final Names given = names(rs, names);
+
+        return new Spexare(UUID.fromString(rs.getString("uuid")), rs.getString("nick_name"), given.name(), given.firstName(), given.lastName());
     }
 
-    public record Spexare(UUID id, @Nullable String nickname, @Nullable String name) {
+    /**
+     * A spexare's name as one string and as given names and surname, all null unless names were asked for.
+     */
+    private record Names(@Nullable String name, @Nullable String firstName, @Nullable String lastName) {
+        static final Names NONE = new Names(null, null, null);
+    }
+
+    public record Participant(UUID spexareId, @Nullable String nickname, @Nullable String name, @Nullable String firstName,
+                              @Nullable String lastName, UUID spexId, Set<UUID> taskIds, Set<UUID> characterIds) {
+    }
+
+    public record Spexare(UUID id, @Nullable String nickname, @Nullable String name, @Nullable String firstName,
+                          @Nullable String lastName) {
     }
 }

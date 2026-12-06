@@ -13,8 +13,12 @@ extend type Query {
 type SpexipediaParticipant {
     spexareId: ID!
     nickname: String
-    "Null unless names were asked for."
+    "Given names and surname, null unless names were asked for."
     name: String
+    "Given names (first and middle), null unless names were asked for."
+    firstName: String
+    "Surname, null unless names were asked for."
+    lastName: String
     "The spex or revival."
     spexId: ID!
     taskIds: [ID!]!
@@ -24,6 +28,10 @@ type SpexipediaParticipant {
 type SpexipediaSpexare {
     id: ID!
     nickname: String
-    "Null unless names were asked for."
+    "Given names and surname, null unless names were asked for."
     name: String
+    "Given names (first and middle), null unless names were asked for."
+    firstName: String
+    "Surname, null unless names were asked for."
+    lastName: String
 }
