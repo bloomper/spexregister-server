@@ -651,8 +651,8 @@ class SpexareApiTest extends AbstractApiTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"image/webp", "image/gif"})
-    void should_accept_webp_and_gif_images(final String contentType) throws Exception {
+    @ValueSource(strings = {"image/webp", "image/gif", "image/tiff", "image/heic", "image/heif"})
+    void should_accept_webp_gif_tiff_and_heic_images(final String contentType) throws Exception {
         final var spexare = SpexareDto.builder().id(uuid(1)).firstName("FirstName").lastName("LastName").build();
 
         when(service.saveImage(any(UUID.class), any())).thenReturn(spexare);
@@ -695,7 +695,7 @@ class SpexareApiTest extends AbstractApiTest {
                                         parameterWithName("spexareId").description("The id of the spexare")
                                 ),
                                 secureRequestHeaders.and(
-                                        headerWithName(HttpHeaders.CONTENT_TYPE).description("The content type (image/png, image/jpeg, image/webp, image/gif and image/svg+xml supported)")
+                                        headerWithName(HttpHeaders.CONTENT_TYPE).description("The content type (image/png, image/jpeg, image/webp, image/gif, image/tiff, image/heic, image/heif and image/svg+xml supported; TIFF is stored as PNG and HEIC/HEIF as JPEG, and an SVG with scripts or external references is refused)")
                                 ),
                                 requestBody(),
                                 security(getRolesFromMethod(SpexareApi.class, "uploadImage", UUID.class, byte[].class))

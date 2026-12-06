@@ -153,6 +153,48 @@ class SpexareImageIntegrationTest extends AbstractIntegrationTest {
         });
     }
 
+    @Test
+    void should_store_tiff_as_png_and_heic_as_jpeg() throws IOException {
+        final ByteArrayOutputStream tiff = new ByteArrayOutputStream();
+
+        ImageIO.write(new BufferedImage(3, 2, BufferedImage.TYPE_INT_RGB), "tiff", tiff);
+
+        final UUID id = createWithImage(tiff.toByteArray());
+
+        runAsSystem(() -> {
+            assertThat(service.getImage(id).getSecond()).isEqualTo("image/png");
+            assertThat(service.getImage(id).getFirst()).startsWith(0x89, 'P', 'N', 'G');
+        });
+
+        final boolean heifConvert;
+
+        try {
+            heifConvert = new ProcessBuilder("heif-convert", "--version").redirectErrorStream(true).start().waitFor() == 0;
+        } catch (final IOException | InterruptedException _) {
+            return;
+        }
+        if (heifConvert) {
+            final byte[] heic;
+
+            try (java.io.InputStream in = java.util.Objects.requireNonNull(getClass().getResourceAsStream("/image.heic"))) {
+                heic = in.readAllBytes();
+            }
+            runAsSystem(() -> {
+                service.saveImage(id, heic);
+                assertThat(service.getImage(id).getSecond()).isEqualTo("image/jpeg");
+                assertThat(service.getImage(id).getFirst()).startsWith(0xFF, 0xD8, 0xFF);
+            });
+        }
+    }
+
+    @Test
+    void should_refuse_an_svg_with_a_script() {
+        final byte[] svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> createWithImage(svg))
+                .isInstanceOf(nu.fgv.register.server.util.error.BadRequestException.class);
+    }
+
     private UUID createWithImage(final byte[] image) {
         final AtomicReference<UUID> id = new AtomicReference<>();
 

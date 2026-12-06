@@ -268,7 +268,8 @@ sonar {
 
 jib {
     from {
-        image = 'eclipse-temurin:25-jre'
+        // eclipse-temurin:25-jre plus libheif, built from base/Dockerfile and published by CI: Jib can't add packages
+        image = "bloomper/${project.name}-base:25"
         platforms {
             platform {
                 architecture = 'amd64'
