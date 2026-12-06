@@ -23,9 +23,13 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,22 +37,26 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Turning TIFF, HEIC and SVG into images a browser shows. HEIC and SVG need libheif's and librsvg's tools, as in the
- * server's image; without them those tests are skipped.
+ * server's image; without them those tests are skipped, except in CI, where they fail.
  *
  * @author Anders Jacobsson
  * @since 1.0
  */
 class ImageConversionTest {
 
+    /**
+     * Whether a tool is on the path. CI installs them (.github/workflows/build.yml), so there a missing one fails the
+     * test that needs it rather than skipping it; elsewhere that test is skipped.
+     */
     static boolean installed(final String tool) {
-        try {
-            return new ProcessBuilder(tool, "--version").redirectErrorStream(true).start().waitFor() == 0;
-        } catch (final IOException _) {
-            return false;
-        } catch (final InterruptedException _) {
-            Thread.currentThread().interrupt();
-            return false;
+        final String path = System.getenv("PATH");
+        final boolean found = path != null && Arrays.stream(path.split(File.pathSeparator))
+                .anyMatch(folder -> Files.isExecutable(Path.of(folder, tool)));
+
+        if (!found && System.getenv("CI") != null) {
+            throw new AssertionError(tool + " is not installed, but CI must run the tests that need it");
         }
+        return found;
     }
 
     /**
