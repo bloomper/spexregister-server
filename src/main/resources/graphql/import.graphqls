@@ -121,8 +121,6 @@ input ImportUserInput {
     sourceKey: String!
     "The account's subject."
     externalId: String!
-    "ACTIVE or INACTIVE."
-    state: String!
     "The spexare's source key."
     spexare: String
 }

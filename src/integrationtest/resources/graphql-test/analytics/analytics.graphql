@@ -151,12 +151,6 @@ query analytics {
             complete
         }
         operations {
-            usersByState {
-                key
-                label
-                count
-                facet
-            }
             usersWithoutSpexare
             spexareWithoutUser
             revisionsByMonth {

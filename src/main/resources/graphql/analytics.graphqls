@@ -112,7 +112,6 @@ type DataQuality {
 
 "How the register itself is used."
 type Operations {
-    usersByState: [Bucket!]!
     usersWithoutSpexare: Long!
     spexareWithoutUser: Long!
     "Revisions per month over the last 24 months."

@@ -316,28 +316,12 @@ public class AnalyticsService {
         final long since = Instant.now().minus(REVISION_MONTHS * 30L, ChronoUnit.DAYS).toEpochMilli();
 
         return OperationsDto.builder()
-                .usersByState(usersByState())
                 .usersWithoutSpexare(count("SELECT COUNT(u) FROM User u WHERE u.spexare IS NULL"))
                 .spexareWithoutUser(count("SELECT COUNT(s) FROM Spexare s WHERE s.user IS NULL"))
                 .revisionsByMonth(revisionsByMonth(since))
                 .revisionsBySource(revisionsBySource(since))
                 .topEditors(topEditors(since))
                 .build();
-    }
-
-    private List<BucketDto> usersByState() {
-        return entityManager
-                .createQuery("SELECT u.state.id, u.state.labels, COUNT(u) FROM User u GROUP BY u.state.id, u.state.labels", Object[].class)
-                .getResultList()
-                .stream()
-                .map(row -> {
-                    final String id = String.valueOf(row[0]);
-                    final String label = row[1] instanceof final Map<?, ?> labels && labels.get(language()) instanceof final String localized ? localized : id;
-
-                    return BucketDto.of(id, label, (Long) row[2]);
-                })
-                .sorted(Comparator.comparingLong(BucketDto::count).reversed())
-                .toList();
     }
 
     private List<BucketDto> revisionsByMonth(final long since) {
@@ -449,9 +433,5 @@ public class AnalyticsService {
 
     private String message(final String key, final String fallback) {
         return Objects.requireNonNullElse(messageSource.getMessage(key, null, fallback, LocaleContextHolder.getLocale()), fallback);
-    }
-
-    private String language() {
-        return LocaleContextHolder.getLocale().getLanguage();
     }
 }

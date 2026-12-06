@@ -49,7 +49,6 @@ import nu.fgv.register.server.tag.TagUpdateDto;
 import nu.fgv.register.server.user.User;
 import nu.fgv.register.server.user.UserRepository;
 import nu.fgv.register.server.user.UserService;
-import nu.fgv.register.server.user.state.StateRepository;
 import nu.fgv.register.server.util.error.BadRequestException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -100,7 +99,6 @@ public class SpexregisterImport {
     private final NewsService newsService;
     private final UserRepository userRepository;
     private final UserService userService;
-    private final StateRepository stateRepository;
     private final SpexareRepository spexareRepository;
     private final EntityManager entityManager;
     private final List<Handler<?>> handlers;
@@ -115,7 +113,7 @@ public class SpexregisterImport {
                               final TaskActivityService taskActivityService, final ActorService actorService,
                               final ActorCharacterService actorCharacterService, final NewsService newsService,
                               final UserRepository userRepository, final UserService userService,
-                              final StateRepository stateRepository, final SpexareRepository spexareRepository,
+                              final SpexareRepository spexareRepository,
                               final EntityManager entityManager) {
         this.engine = engine;
         this.files = files;
@@ -136,7 +134,6 @@ public class SpexregisterImport {
         this.newsService = newsService;
         this.userRepository = userRepository;
         this.userService = userService;
-        this.stateRepository = stateRepository;
         this.spexareRepository = spexareRepository;
         this.entityManager = entityManager;
         this.handlers = List.of(new TagHandler(), new SpexareHandler(), new PartnerHandler(), new ActivityHandler(), new NewsHandler(), new UserHandler());
@@ -564,7 +561,7 @@ public class SpexregisterImport {
     }
 
     /**
-     * A user: the Keycloak account (made by the migration) known to the register, with its state and spexare. The
+     * A user: the Keycloak account (made by the migration) known to the register, with its spexare. The
      * account is not touched; its roles are Keycloak's. A user the Keycloak sync has added already is taken over.
      */
     private final class UserHandler implements Handler<ImportRecords.User> {
@@ -581,14 +578,8 @@ public class SpexregisterImport {
 
         @Override
         public UUID apply(final ImportRecords.User r, final @Nullable UUID existing, final Batch batch) {
-            final var state = stateRepository.findById(r.state())
-                    .orElseThrow(() -> new BadRequestException("import.user.state"));
-            final User user = userRepository.findByExternalId(r.externalId().strip())
-                    .orElseGet(() -> USER_MAPPER.toModel(r.externalId().strip(), state));
-
-            user.setState(state);
-
-            final User saved = userRepository.save(user);
+            final User saved = userRepository.findByExternalId(r.externalId().strip())
+                    .orElseGet(() -> userRepository.save(USER_MAPPER.toModel(r.externalId().strip())));
 
             if (r.spexare() != null) {
                 final UUID spexare = spexare(r.spexare(), batch);
@@ -603,7 +594,7 @@ public class SpexregisterImport {
         @Override
         public @Nullable Long version(final UUID id) {
             return fingerprint("""
-                    SELECT CONCAT_WS('|', u.external_id, u.state_id, COALESCE(s.uuid, ''))
+                    SELECT CONCAT_WS('|', u.external_id, COALESCE(s.uuid, ''))
                     FROM user u LEFT JOIN spexare s ON s.id = u.spexare_id WHERE u.uuid = :id""", id);
         }
 

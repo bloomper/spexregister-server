@@ -10,15 +10,9 @@
 
 xref:../api-guide.adoc[Back to API guide]
 
-[[create]]
-== Create
-
-operation::user-create[snippets='security,request-headers,request-fields,http-request,response-headers,response-fields,links,http-response']
-
-[[create_import]]
-== Create/update/delete via import
-
-operation::user-create-import[snippets='security,query-parameters,http-request,response-fields,http-response']
+Users are not created, changed or removed here: accounts, their roles and whether they are enabled are managed in
+Medlemskap. Spexregister adds a user when the account gets a Spexregister role (the user sync) or is linked to a spexare,
+and an admin links and unlinks the user's spexare.
 
 [[get_paged]]
 == Get (paged)
@@ -37,21 +31,6 @@ operation::user-get-export[snippets='security,query-parameters,http-request,resp
 
 operation::user-get[snippets='security,request-headers,path-parameters,http-request,response-headers,response-fields,links,http-response']
 
-[[update]]
-== Update
-
-operation::user-update[snippets='security,request-headers,request-fields,http-request,response-headers,response-fields,links,http-response']
-
-[[update_partial]]
-== Update (partial)
-
-operation::user-update-partial[snippets='security,request-headers,request-fields,http-request,response-headers,response-fields,links,http-response']
-
-[[delete]]
-== Delete
-
-operation::user-delete[snippets='security,request-headers,path-parameters,http-request,http-response']
-
 [[authority]]
 == Authority
 
@@ -59,46 +38,6 @@ operation::user-delete[snippets='security,request-headers,path-parameters,http-r
 === Get
 
 operation::user-authority-get[snippets='security,request-headers,path-parameters,http-request,response-fields,response-headers,http-response']
-
-[[authority_update]]
-=== Update
-
-operation::user-authority-add[snippets='security,request-headers,path-parameters,http-request,http-response']
-
-[[authority_update_multiple]]
-=== Update (multiple)
-
-operation::user-authority-add-multiple[snippets='security,request-headers,path-parameters,query-parameters,http-request,http-response']
-
-[[authority_delete]]
-=== Delete
-
-operation::user-authority-remove[snippets='security,request-headers,path-parameters,http-request,http-response']
-
-[[authority_delete_multiple]]
-=== Delete (multiple)
-
-operation::user-authority-remove-multiple[snippets='security,request-headers,path-parameters,query-parameters,http-request,http-response']
-
-[[state]]
-== State
-
-[[state_get]]
-=== Get
-
-!===
-|Requires authentication|Yes
-|Required roles
-a|
-* ADMIN
-!===
-
-operation::user-state-get[snippets='request-headers,path-parameters,http-request,response-fields,response-headers,http-response']
-
-[[state_update]]
-=== Update
-
-operation::user-state-update[snippets='security,request-headers,path-parameters,http-request,http-response']
 
 [[spexare]]
 == Spexare

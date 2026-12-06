@@ -16,7 +16,6 @@
 
 package nu.fgv.register.server.user;
 
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nu.fgv.register.server.impex.JobService;
@@ -24,7 +23,6 @@ import nu.fgv.register.server.impex.model.ImpexType;
 import nu.fgv.register.server.impex.model.JobReferenceDto;
 import nu.fgv.register.server.spexare.SpexareDto;
 import nu.fgv.register.server.user.authority.AuthorityDto;
-import nu.fgv.register.server.user.state.StateDto;
 import nu.fgv.register.server.util.graphql.CountedWindow;
 import nu.fgv.register.server.util.security.RequiresAdmin;
 import org.jspecify.annotations.Nullable;
@@ -53,7 +51,7 @@ import java.util.stream.Collectors;
 import static nu.fgv.register.server.util.graphql.GraphqlUtil.extractScrollRequest;
 
 /**
- * The {@code User} queries and mutations, with roles, state and spexare.
+ * The {@code User} queries and the mutations that link a user to a spexare, with the user's roles and spexare.
  *
  * @author Anders Jacobsson
  * @since 2.0
@@ -92,12 +90,6 @@ public class UserGraphqlApi {
                 .build();
     }
 
-    @MutationMapping("userCreate")
-    @RequiresAdmin
-    public UserDto create(@Valid @Argument final UserCreateDto input) {
-        return service.create(input);
-    }
-
     @QueryMapping
     @Nullable
     public UserDto me(@AuthenticationPrincipal final Jwt jwt) {
@@ -110,62 +102,10 @@ public class UserGraphqlApi {
         return service.findById(id);
     }
 
-    @MutationMapping("userUpdate")
-    @RequiresAdmin
-    public UserDto update(@Valid @Argument final UserUpdateDto input) {
-        return service.update(input);
-    }
-
-    @MutationMapping("userDelete")
-    @RequiresAdmin
-    public void delete(@Argument final UUID id) {
-        service.deleteById(id);
-    }
-
     @SchemaMapping(typeName = "User", field = "authorities")
     @RequiresAdmin
     public Set<AuthorityDto> retrieveAuthorities(final UserDto dto) {
         return service.getAuthoritiesByUser(dto.getId());
-    }
-
-    @MutationMapping("userAuthorityAdd")
-    @RequiresAdmin
-    public void addAuthority(@Argument final UUID userId, @Argument final String id) {
-        service.addAuthority(userId, id);
-    }
-
-    @MutationMapping("userAuthoritiesAdd")
-    @RequiresAdmin
-    public void addAuthorities(@Argument final UUID userId, @Argument final List<String> ids) {
-        service.addAuthorities(userId, ids);
-    }
-
-    @MutationMapping("userAuthorityRemove")
-    @RequiresAdmin
-    public void removeAuthority(@Argument final UUID userId, @Argument final String id) {
-        service.removeAuthority(userId, id);
-    }
-
-    @MutationMapping("userAuthoritiesRemove")
-    @RequiresAdmin
-    public void removeAuthorities(@Argument final UUID userId, @Argument final List<String> ids) {
-        service.removeAuthorities(userId, ids);
-    }
-
-    @BatchMapping(typeName = "User", field = "state")
-    @RequiresAdmin
-    public Map<UserDto, StateDto> retrieveStates(final List<UserDto> dtos) {
-        final Map<UUID, StateDto> states = service.getStatesByUsers(ids(dtos));
-
-        return dtos.stream()
-                .filter(dto -> states.containsKey(dto.getId()))
-                .collect(Collectors.toMap(Function.identity(), dto -> states.get(dto.getId()), (a, _) -> a));
-    }
-
-    @MutationMapping("userStateSet")
-    @RequiresAdmin
-    public void setState(@Argument final UUID userId, @Argument final String id) {
-        service.setState(userId, id);
     }
 
     @BatchMapping(typeName = "User", field = "spexare")

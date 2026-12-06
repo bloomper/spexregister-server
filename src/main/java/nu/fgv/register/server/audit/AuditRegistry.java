@@ -56,8 +56,6 @@ import nu.fgv.register.server.task.category.TaskCategory;
 import nu.fgv.register.server.task.category.TaskCategoryRepository;
 import nu.fgv.register.server.user.User;
 import nu.fgv.register.server.user.UserRepository;
-import nu.fgv.register.server.user.state.State;
-import nu.fgv.register.server.user.state.StateRepository;
 import nu.fgv.register.server.util.error.BadRequestException;
 import org.hibernate.Hibernate;
 import org.hibernate.proxy.HibernateProxy;
@@ -101,7 +99,6 @@ public class AuditRegistry {
     private final TaskRepository taskRepository;
     private final TaskCategoryRepository taskCategoryRepository;
     private final UserRepository userRepository;
-    private final StateRepository stateRepository;
     private final TypeRepository typeRepository;
     private final PermissionGrantRepository permissionGrantRepository;
 
@@ -200,7 +197,6 @@ public class AuditRegistry {
         register(AuditedEntityDescriptor.of(AuditedType.TASK, Task.class, Long::valueOf, taskRepository::findById, self(), List.of()).withLabel(Task::getName));
         register(AuditedEntityDescriptor.of(AuditedType.TASK_CATEGORY, TaskCategory.class, Long::valueOf, taskCategoryRepository::findById, self(), List.of()).withLabel(TaskCategory::getName));
         register(AuditedEntityDescriptor.of(AuditedType.USER, User.class, Long::valueOf, userRepository::findById, self(), List.of()).withLabel((User u) -> u.getSpexare() == null ? u.getExternalId() : fullName(u.getSpexare().getFirstName(), u.getSpexare().getLastName())));
-        register(AuditedEntityDescriptor.of(AuditedType.STATE, State.class, Function.identity(), stateRepository::findById, null, List.of()).withLabel((State st) -> localized(st.getLabels(), st.getId())));
         register(AuditedEntityDescriptor.of(AuditedType.PERMISSION_GRANT, PermissionGrant.class, Long::valueOf, permissionGrantRepository::findById, self(), List.of()).withLabel((PermissionGrant g) -> g.getScope() + " " + g.getPermission()));
         register(AuditedEntityDescriptor.of(AuditedType.TYPE, Type.class, Function.identity(), typeRepository::findById, null, List.of()).withLabel((Type ty) -> localized(ty.getLabels(), ty.getId())));
 

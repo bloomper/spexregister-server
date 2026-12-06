@@ -54,15 +54,11 @@ public class UserDto extends AbstractAuditableDto<UserDto> {
     @JsonProperty("spexareAutoLink")
     private Boolean spexareAutoLink;
 
-    @JsonProperty("temporaryPassword")
-    private String temporaryPassword;
-
     @Builder
     public UserDto(
             final UUID id,
             final String externalId,
             final String email,
-            final String temporaryPassword,
             final Boolean spexareAutoLink,
             final String createdBy,
             final Instant createdAt,
@@ -73,7 +69,6 @@ public class UserDto extends AbstractAuditableDto<UserDto> {
         this.id = id;
         this.externalId = externalId;
         this.email = email;
-        this.temporaryPassword = temporaryPassword;
         this.spexareAutoLink = spexareAutoLink;
     }
 }

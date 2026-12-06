@@ -101,7 +101,6 @@ public record AnalyticsDto(
 
     @Builder
     public record OperationsDto(
-            List<BucketDto> usersByState,
             Long usersWithoutSpexare,
             Long spexareWithoutUser,
             List<BucketDto> revisionsByMonth,

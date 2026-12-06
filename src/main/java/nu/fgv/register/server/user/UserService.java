@@ -18,7 +18,6 @@ package nu.fgv.register.server.user;
 
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.NotFoundException;
-import jakarta.ws.rs.core.Response;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -28,13 +27,9 @@ import nu.fgv.register.server.security.policy.PermissionService;
 import nu.fgv.register.server.spexare.Spexare;
 import nu.fgv.register.server.spexare.SpexareDto;
 import nu.fgv.register.server.spexare.SpexareRepository;
-import nu.fgv.register.server.user.authority.Authority;
 import nu.fgv.register.server.user.authority.AuthorityDto;
 import nu.fgv.register.server.user.authority.AuthorityRepository;
 import nu.fgv.register.server.user.authority.AuthorityService;
-import nu.fgv.register.server.user.state.State;
-import nu.fgv.register.server.user.state.StateDto;
-import nu.fgv.register.server.user.state.StateRepository;
 import nu.fgv.register.server.util.error.ExternalResourceNotFoundException;
 import nu.fgv.register.server.util.error.InternalErrorException;
 import nu.fgv.register.server.util.error.ResourceAlreadyExistsException;
@@ -55,17 +50,12 @@ import org.keycloak.admin.client.resource.UserResource;
 import org.keycloak.representations.idm.GroupRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
-import org.passay.data.CharacterData;
-import org.passay.data.EnglishCharacterData;
-import org.passay.generate.PasswordGenerator;
-import org.passay.rule.CharacterRule;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -73,7 +63,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -84,7 +73,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
@@ -97,14 +85,12 @@ import static nu.fgv.register.server.user.UserSpecification.hasExternalIds;
 import static nu.fgv.register.server.user.UserSpecification.hasIds;
 import static nu.fgv.register.server.user.UserSpecification.hasSpexareIds;
 import static nu.fgv.register.server.user.authority.AuthorityMapper.AUTHORITY_MAPPER;
-import static nu.fgv.register.server.user.state.StateMapper.STATE_MAPPER;
 import static nu.fgv.register.server.util.security.SecurityUtil.runAsSystem;
-import static org.passay.rule.AllowedCharacterRule.ERROR_CODE;
 import static org.springframework.util.StringUtils.hasText;
 
 /**
- * Users, kept in step with Keycloak. Creating, changing and removing a user also changes the Keycloak account, and
- * roles are Keycloak client roles. A scheduled job adds users who have been given a role in Keycloak and removes those
+ * Users, kept in step with Keycloak. Accounts, their roles (Keycloak client roles) and whether they are enabled are
+ * managed in Medlemskap; here a user is only linked to their spexare, by the sync or by an admin. A scheduled job adds users who have been given a role in Keycloak and removes those
  * deleted there.
  *
  * @author Anders Jacobsson
@@ -121,7 +107,6 @@ public class UserService {
 
     private final UserRepository repository;
     private final AuthorityRepository authorityRepository;
-    private final StateRepository stateRepository;
     private final SpexareRepository spexareRepository;
     private final PermissionService permissionService;
     private final PermissionGrantService permissionGrantService;
@@ -252,7 +237,7 @@ public class UserService {
                 .findByUuid0(id)
                 .flatMap(model ->
                         findResourceByExternalId(model.getExternalId())
-                                .map(resource -> USER_MAPPER.toDto(model, resource.toRepresentation(), null))
+                                .map(resource -> USER_MAPPER.toDto(model, resource.toRepresentation()))
                 )
                 .orElseThrow(() -> new ResourceNotFoundException(User.class, id));
     }
@@ -268,7 +253,7 @@ public class UserService {
                 .findByExternalId(externalId)
                 .flatMap(model ->
                         findResourceByExternalId(model.getExternalId())
-                                .map(resource -> USER_MAPPER.toDto(model, resource.toRepresentation(), null))
+                                .map(resource -> USER_MAPPER.toDto(model, resource.toRepresentation()))
                 )
                 .orElse(null);
     }
@@ -331,131 +316,18 @@ public class UserService {
     }
 
     /**
-     * Creates the Keycloak account with a temporary password, enabled as the initial state says, and the user in that
-     * state.
-     *
-     * @param dto the email
-     * @return the created user, with the temporary password, which is not kept
-     * @throws nu.fgv.register.server.util.error.ResourceAlreadyExistsException when the email is taken
-     * @throws nu.fgv.register.server.util.error.InternalErrorException         when Keycloak refuses the account
-     */
-    @RequiresAdmin
-    public UserDto create(final UserCreateDto dto) {
-        if (!doesUserWithEmailExist(dto.email(), null)) {
-            final String temporaryPassword = generateTemporaryPassword();
-            final State initialState = getUserInitialState();
-
-            try (final Response response = keycloakAdminClient
-                    .realm(keycloakRealm)
-                    .users()
-                    .create(USER_MAPPER.toRepresentation(dto, temporaryPassword, initialState.getEnabled()))
-            ) {
-                if (response.getStatus() == HttpStatus.CREATED.value()) {
-                    final String locationPath = response.getLocation().getPath();
-                    final String externalId = locationPath.substring(locationPath.lastIndexOf('/') + 1);
-
-                    return findResourceByExternalId(externalId)
-                            .map(resource -> {
-                                final User model = repository.save(USER_MAPPER.toModel(externalId, initialState));
-
-                                return USER_MAPPER.toDto(model, resource.toRepresentation(), temporaryPassword);
-                            })
-                            .orElseThrow(() -> new InternalErrorException("Could not retrieve newly created user in Keycloak"));
-                } else {
-                    throw new InternalErrorException("Could not create user in Keycloak");
-                }
-            }
-        } else {
-            throw new ResourceAlreadyExistsException(User.class, dto.email());
-        }
-    }
-
-    /**
-     * @param dto the new values
-     * @return the updated user
-     */
-    @RequiresAdmin
-    public UserDto update(final UserUpdateDto dto) {
-        return partialUpdate(dto);
-    }
-
-    /**
-     * Changes the email, in Keycloak too.
-     *
-     * @param dto the user id and new values
-     * @return the updated user
-     * @throws nu.fgv.register.server.util.error.ResourceAlreadyExistsException when the email is taken by another
-     *                                                                          account
-     */
-    @RequiresAdmin
-    public UserDto partialUpdate(final UserUpdateDto dto) {
-        return repository
-                .findByUuid0(dto.id())
-                .map(permissionService::checkWritePermission)
-                .map(user -> {
-                    if (!doesUserWithEmailExist(dto.email(), user.getExternalId())) {
-                        USER_MAPPER.toPartialModel(dto, user);
-                        return user;
-                    } else {
-                        throw new ResourceAlreadyExistsException(User.class, dto.email());
-                    }
-                })
-                .map(repository::save)
-                .map(model -> {
-                    findResourceByExternalId(model.getExternalId())
-                            .ifPresent(resource -> {
-                                final UserRepresentation representation = resource.toRepresentation();
-
-                                representation.setEmail(dto.email());
-                                resource.update(representation);
-                            });
-                    return findResourceByExternalId(model.getExternalId())
-                            .map(resource -> USER_MAPPER.toDto(model, resource.toRepresentation(), null))
-                            .orElseThrow(() -> new InternalErrorException("Could not update user"));
-                })
-                .orElseThrow(() -> new ResourceNotFoundException(User.class, dto.id()));
-
-    }
-
-    /**
-     * Removes the Keycloak account, then the user and the permission grants to it. The user's spexare stays.
-     *
-     * @param id the user id
-     */
-    @RequiresAdmin
-    public void deleteById(final UUID id) {
-        if (doesUserExist(id)) {
-            repository.findByUuid0(id)
-                    .map(permissionService::checkDeletePermission)
-                    .flatMap(model -> findResourceByExternalId(model.getExternalId()))
-                    .flatMap(resource -> {
-                        resource.remove();
-                        return repository.findByUuid0(id);
-                    })
-                    .ifPresent(user -> {
-                        permissionGrantService.deleteByUser(user);
-                        repository.delete(user);
-                    });
-        } else {
-            throw new ResourceNotFoundException(User.class, id);
-        }
-    }
-
-    /**
-     * @return how many users are in each state, and how many accounts in the Keycloak group of those pending approval
-     * are not users yet
+     * @return how many users there are, how many of them have no spexare, and how many accounts in the Keycloak group of
+     * those pending approval are not users yet
      */
     @RequiresAdmin
     public UserStatisticsDto getStatistics() {
-        final Map<String, Long> usersByState = repository.countByState().stream()
-                .collect(Collectors.toMap(UserRepository.StateCount::getStateId, UserRepository.StateCount::getCount, Long::sum, TreeMap::new));
         final long pendingApproval = pendingApprovalGroup()
                 .map(group -> groupMembers(group.getId()).stream()
                         .filter(representation -> !repository.existsByExternalId(representation.getId()))
                         .count())
                 .orElse(0L);
 
-        return new UserStatisticsDto(usersByState, pendingApproval);
+        return new UserStatisticsDto(repository.count(), repository.countBySpexareIsNull(), pendingApproval);
     }
 
     /**
@@ -482,124 +354,6 @@ public class UserService {
     }
 
     /**
-     * Gives the user's Keycloak account the client roles it lacks.
-     *
-     * @param userId the user id
-     * @param ids    authority ids, such as {@code ADMIN}
-     */
-    @RequiresAdmin
-    public void addAuthorities(final UUID userId, final List<String> ids) {
-        if (doUserAndAuthoritiesExist(userId, ids)) {
-            repository.findByUuid0(userId)
-                    .map(permissionService::checkWritePermission)
-                    .ifPresentOrElse(
-                            user -> findResourceByExternalId(user.getExternalId()).ifPresent(resource -> {
-                                final List<RoleRepresentation> currentRoles = resource
-                                        .roles()
-                                        .clientLevel(keycloakClientId)
-                                        .listAll();
-
-                                final List<String> currentRoleNames = currentRoles.stream()
-                                        .map(RoleRepresentation::getName)
-                                        .toList();
-
-                                final List<RoleRepresentation> rolesToAdd = ids.stream()
-                                        .filter(id -> !currentRoleNames.contains(id))
-                                        .map(authorityService::getRoleRepresentationById)
-                                        .toList();
-
-                                if (!rolesToAdd.isEmpty()) {
-                                    resource
-                                            .roles()
-                                            .clientLevel(keycloakClientId)
-                                            .add(rolesToAdd);
-                                    user.setLastModifiedAt(Instant.now());
-                                    repository.save(user);
-                                }
-                            }),
-                            () -> {
-                                throw new ExternalResourceNotFoundException(User.class, userId);
-                            });
-        } else {
-            throw new ResourcesNotFoundException(List.of(User.class, Authority.class), userId, String.join(",", ids));
-        }
-    }
-
-    /**
-     * Gives the user's Keycloak account the client role.
-     *
-     * @param userId the user id
-     * @param id     the authority id, such as {@code ADMIN}
-     */
-    @RequiresAdmin
-    public void addAuthority(final UUID userId, final String id) {
-        addAuthorities(userId, List.of(id));
-    }
-
-    /**
-     * Takes the client roles from the user's Keycloak account.
-     *
-     * @param userId the user id
-     * @param ids    authority ids, such as {@code ADMIN}
-     */
-    @RequiresAdmin
-    public void removeAuthorities(final UUID userId, final List<String> ids) {
-        if (doUserAndAuthoritiesExist(userId, ids)) {
-            repository.findByUuid0(userId)
-                    .map(permissionService::checkWritePermission)
-                    .ifPresentOrElse(
-                            user -> findResourceByExternalId(user.getExternalId()).ifPresent(resource -> {
-                                final List<RoleRepresentation> currentRoles = resource
-                                        .roles()
-                                        .clientLevel(keycloakClientId)
-                                        .listAll();
-
-                                final List<RoleRepresentation> rolesToRemove = currentRoles.stream()
-                                        .filter(r -> ids.contains(r.getName()))
-                                        .toList();
-
-                                if (!rolesToRemove.isEmpty()) {
-                                    resource
-                                            .roles()
-                                            .clientLevel(keycloakClientId)
-                                            .remove(rolesToRemove);
-                                    user.setLastModifiedAt(Instant.now());
-                                    repository.save(user);
-                                }
-                            }),
-                            () -> {
-                                throw new ResourceNotFoundException(String.format("User %s does not exist in Keycloak", userId));
-                            });
-        } else {
-            throw new ResourcesNotFoundException(List.of(User.class, Authority.class), userId, String.join(",", ids));
-        }
-    }
-
-    /**
-     * Takes the client role from the user's Keycloak account.
-     *
-     * @param userId the user id
-     * @param id     the authority id, such as {@code ADMIN}
-     */
-    @RequiresAdmin
-    public void removeAuthority(final UUID userId, final String id) {
-        removeAuthorities(userId, List.of(id));
-    }
-
-    /**
-     * For batch loading.
-     *
-     * @param ids user ids
-     * @return the state of each user, by user id
-     */
-    @RequiresAdmin
-    public Map<UUID, StateDto> getStatesByUsers(final Collection<UUID> ids) {
-        return findReadable(ids).stream()
-                .filter(user -> user.getState() != null)
-                .collect(Collectors.toMap(User::getUuid, user -> STATE_MAPPER.toDto(user.getState())));
-    }
-
-    /**
      * For batch loading.
      *
      * @param ids user ids
@@ -616,52 +370,6 @@ public class UserService {
         return repository.findByUuidIn(ids).stream()
                 .filter(permissionService::hasReadPermission)
                 .toList();
-    }
-
-    /**
-     * @param id the user id
-     * @return the user's state
-     */
-    @RequiresAdmin
-    public StateDto getStateByUser(final UUID id) {
-        return repository
-                .findByUuid0(id)
-                .map(User::getState)
-                .map(STATE_MAPPER::toDto)
-                .orElseThrow(() -> new ResourceNotFoundException(User.class, id));
-    }
-
-    /**
-     * Moves the user to the state, enabling or disabling the Keycloak account when the state's enabled flag differs.
-     *
-     * @param userId the user id
-     * @param id     the state id
-     */
-    @RequiresAdmin
-    public void setState(final UUID userId, final String id) {
-        if (doUserAndStateExist(userId, id)) {
-            repository
-                    .findByUuid0(userId)
-                    .map(permissionService::checkWritePermission)
-                    .ifPresent(user -> stateRepository
-                            .findById(id)
-                            .ifPresent(state -> {
-                                if (!user.getState().getEnabled().equals(state.getEnabled())) {
-                                    findResourceByExternalId(user.getExternalId())
-                                            .ifPresent(resource -> {
-                                                final UserRepresentation representation = resource.toRepresentation();
-
-                                                representation.setEnabled(state.getEnabled());
-                                                resource.update(representation);
-                                            });
-                                }
-                                user.setState(state);
-                                repository.save(user);
-                            })
-                    );
-        } else {
-            throw new ResourcesNotFoundException(List.of(User.class, State.class), userId, id);
-        }
     }
 
     /**
@@ -895,7 +603,7 @@ public class UserService {
     }
 
     /**
-     * The user of a Keycloak account, added when it is not one yet, in the initial state like a user added by the sync.
+     * The user of a Keycloak account, added when it is not one yet, like a user added by the sync.
      * Medlemskap links accounts that have no Spexregister role yet, which the sync would never add. The caller must be
      * allowed to change users.
      *
@@ -919,14 +627,14 @@ public class UserService {
             throw new InternalErrorException("Error while communicating with Keycloak");
         }
 
-        final User user = repository.save(USER_MAPPER.toModel(externalId, getUserInitialState()));
+        final User user = repository.save(USER_MAPPER.toModel(externalId));
 
         log.info("Added user {} from Keycloak to be linked to a spexare", externalId);
         return user;
     }
 
     private void addSyncedUser(final String externalId) {
-        final User user = repository.save(USER_MAPPER.toModel(externalId, getUserInitialState()));
+        final User user = repository.save(USER_MAPPER.toModel(externalId));
 
         log.debug("Synced user {} from Keycloak", externalId);
     }
@@ -1007,8 +715,7 @@ public class UserService {
                 model,
                 findResourceByExternalId(model.getExternalId())
                         .map(UserResource::toRepresentation)
-                        .orElseGet(UserRepresentation::new),
-                null
+                        .orElseGet(UserRepresentation::new)
         );
     }
 
@@ -1022,47 +729,7 @@ public class UserService {
         return repository.findByUuid0(id).isPresent();
     }
 
-    private boolean doUserAndAuthoritiesExist(final UUID userId, final List<String> authorityIds) {
-        return doesUserExist(userId) && authorityIds.stream().allMatch(authorityRepository::existsById);
-    }
-
-    private boolean doUserAndStateExist(final UUID userId, final String stateId) {
-        return doesUserExist(userId) && stateRepository.existsById(stateId);
-    }
-
     private boolean doUserAndSpexareExist(final UUID userId, final UUID spexareId) {
         return doesUserExist(userId) && spexareRepository.findByUuid0(spexareId).isPresent();
-    }
-
-    private boolean doesUserWithEmailExist(final String email, @Nullable final String excludedExternalId) {
-        final List<UserRepresentation> users = keycloakAdminClient.realm(keycloakRealm).users().searchByEmail(email, true);
-
-        return users != null && users.stream()
-                .anyMatch(user -> !user.getId().equals(excludedExternalId));
-
-    }
-
-    private State getUserInitialState() {
-        return stateRepository
-                .findByInitial(true)
-                .orElseThrow(() -> new IllegalStateException("Initial state could not be found"));
-    }
-
-    private String generateTemporaryPassword() {
-        final CharacterRule lowerCaseRule = new CharacterRule(EnglishCharacterData.LowerCase, 2);
-        final CharacterRule upperCaseRule = new CharacterRule(EnglishCharacterData.UpperCase, 2);
-        final CharacterRule digitRule = new CharacterRule(EnglishCharacterData.Digit, 2);
-        final CharacterRule specialCharacterRule = new CharacterRule(new CharacterData() {
-            public String getErrorCode() {
-                return ERROR_CODE;
-            }
-
-            public String getCharacters() {
-                return "!@#$%^&*()_+";
-            }
-        }, 2);
-        final PasswordGenerator passwordGenerator = new PasswordGenerator(15, List.of(specialCharacterRule, lowerCaseRule, upperCaseRule, digitRule));
-
-        return passwordGenerator.generate().toString();
     }
 }

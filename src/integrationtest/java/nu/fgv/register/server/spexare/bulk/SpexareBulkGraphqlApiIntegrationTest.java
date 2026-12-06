@@ -38,7 +38,6 @@ import nu.fgv.register.server.task.category.TaskCategory;
 import nu.fgv.register.server.task.category.TaskCategoryRepository;
 import nu.fgv.register.server.user.User;
 import nu.fgv.register.server.user.UserRepository;
-import nu.fgv.register.server.user.state.StateRepository;
 import nu.fgv.register.server.util.AbstractAuditable;
 import nu.fgv.register.server.util.AbstractGraphqlIntegrationTest;
 import nu.fgv.register.server.util.randomizer.RandomizerSupport;
@@ -91,7 +90,6 @@ class SpexareBulkGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTes
     private final ActivityRepository activityRepository;
     private final TaskActivityRepository taskActivityRepository;
     private final UserRepository userRepository;
-    private final StateRepository stateRepository;
 
     @SuppressWarnings("SpringJavaInjectionPointsAutowiringInspection")
     @Autowired
@@ -110,7 +108,6 @@ class SpexareBulkGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTes
                                                 final ActivityRepository activityRepository,
                                                 final TaskActivityRepository taskActivityRepository,
                                                 final UserRepository userRepository,
-                                                final StateRepository stateRepository,
                                                 final ObjectMapper objectMapper) {
         super(jdbcClient, keycloakAdminClient, keycloakClientId, objectMapper);
         this.spexareRepository = spexareRepository;
@@ -125,7 +122,6 @@ class SpexareBulkGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTes
         this.activityRepository = activityRepository;
         this.taskActivityRepository = taskActivityRepository;
         this.userRepository = userRepository;
-        this.stateRepository = stateRepository;
 
         final EasyRandomParameters parameters = RandomizerSupport.parameters();
 
@@ -204,7 +200,6 @@ class SpexareBulkGraphqlApiIntegrationTest extends AbstractGraphqlIntegrationTes
         final var user = new User();
 
         user.setExternalId(keycloakAdminClient.realm(keycloakRealm).users().search(TEST_USER).getFirst().getId());
-        user.setState(stateRepository.findAll().getFirst());
         user.setSpexare(spexare);
         userRepository.save(user);
 

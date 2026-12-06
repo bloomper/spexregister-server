@@ -22,8 +22,6 @@ import nu.fgv.register.server.spexare.SpexareApi;
 import nu.fgv.register.server.spexare.SpexareDto;
 import nu.fgv.register.server.user.authority.AuthorityApi;
 import nu.fgv.register.server.user.authority.AuthorityDto;
-import nu.fgv.register.server.user.state.StateApi;
-import nu.fgv.register.server.user.state.StateDto;
 import nu.fgv.register.server.util.AbstractApiTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -32,7 +30,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.restdocs.hypermedia.LinksSnippet;
 import org.springframework.restdocs.payload.ResponseFieldsSnippet;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -49,21 +46,17 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.when;
 import static org.springframework.restdocs.hypermedia.HypermediaDocumentation.linkWithRel;
 import static org.springframework.restdocs.mockmvc.MockMvcRestDocumentation.document;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.delete;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get;
-import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.patch;
-import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.post;
 import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.put;
 import static org.springframework.restdocs.operation.preprocess.Preprocessors.modifyHeaders;
 import static org.springframework.restdocs.operation.preprocess.Preprocessors.preprocessRequest;
 import static org.springframework.restdocs.operation.preprocess.Preprocessors.preprocessResponse;
 import static org.springframework.restdocs.operation.preprocess.Preprocessors.prettyPrint;
 import static org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath;
-import static org.springframework.restdocs.payload.PayloadDocumentation.requestFields;
 import static org.springframework.restdocs.payload.PayloadDocumentation.responseFields;
 import static org.springframework.restdocs.payload.PayloadDocumentation.subsectionWithPath;
 import static org.springframework.restdocs.request.RequestDocumentation.parameterWithName;
@@ -84,25 +77,19 @@ class UserApiTest extends AbstractApiTest {
             fieldWithPath("id").description("The id of the user"),
             fieldWithPath("externalId").description("The external id of the user"),
             fieldWithPath("email").description("The email of the user"),
-            fieldWithPath("temporaryPassword").description("The temporary password of the user").optional(),
             fieldWithPath("spexareAutoLink").description("Whether the user is linked to a spexare automatically by verified email address"),
             linksSubsection
     );
     private final LinksSnippet links = baseLinks.and(
             linkWithRel("users").description("Link to paged users").optional(),
             linkWithRel("authorities").description("Link to user authorities").optional(),
-            linkWithRel("state").description("Link to user state").optional(),
             linkWithRel("spexare").description("Link to user spexare").optional(),
             linkWithRel("revisions").description("Link to revisions").optional()
     );
     @MockitoBean
     private UserService service;
     @MockitoBean
-    private UserImportService importService;
-    @MockitoBean
     private AuthorityApi authorityApi;
-    @MockitoBean
-    private StateApi stateApi;
     @MockitoBean
     private SpexareApi spexareApi;
     @MockitoBean
@@ -181,68 +168,6 @@ class UserApiTest extends AbstractApiTest {
     }
 
     @Test
-    void should_create() throws Exception {
-        final var fields = new ConstrainedFields(UserCreateDto.class);
-        final var dto = UserCreateDto.builder().email("email@somewhere.com").build();
-
-        when(service.create(any(UserCreateDto.class))).thenReturn(UserDto.builder().id(uuid(1)).email(dto.email()).build());
-
-        mockMvc
-                .perform(
-                        post("/api/users")
-                                .apiVersion("1.0")
-                                .header(HttpHeaders.AUTHORIZATION, "Bearer token")
-                                .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(dto))
-                )
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("id", is(notNullValue())))
-                .andDo(document(
-                                "user-create",
-                                preprocessRequest(prettyPrint(), modifyHeaders().removeMatching(HttpHeaders.CONTENT_LENGTH).removeMatching(HttpHeaders.HOST)),
-                                preprocessResponse(prettyPrint(), modifyHeaders().removeMatching(HttpHeaders.CONTENT_LENGTH)),
-                                requestFields(
-                                        fields.withPath("email").description("The email of the user")
-                                ),
-                                responseFields,
-                                links,
-                                secureRequestHeaders,
-                                createResponseHeaders,
-                                security(getRolesFromMethod(UserApi.class, "create", UserCreateDto.class))
-                        )
-                );
-    }
-
-    @Test
-    void should_create_import() throws Exception {
-        when(jobService.createImportJob(any(), any(), any(ImpexType.class), any(Locale.class))).thenReturn(1L);
-
-        mockMvc
-                .perform(
-                        post("/api/users?type=excel")
-                                .apiVersion("1.0")
-                                .header(HttpHeaders.AUTHORIZATION, "Bearer token")
-                                .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
-                                .content(new byte[]{1, 2, 3})
-                )
-                .andExpect(status().isAccepted())
-                .andDo(print())
-                .andDo(
-                        document(
-                                "user-create-import",
-                                preprocessRequest(prettyPrint()),
-                                preprocessResponse(prettyPrint()),
-                                queryParameters(
-                                        parameterWithName("type").description("The impex type (excel, excel_xls and pdf supported)")
-                                ),
-                                importResponseFields,
-                                security(getRolesFromMethod(UserApi.class, "createAndUpdate", byte[].class, String.class, Locale.class))
-                        )
-                );
-    }
-
-    @Test
     void should_get() throws Exception {
         final var user = UserDto.builder().id(uuid(1)).email("email@somewhere.com").build();
 
@@ -271,118 +196,6 @@ class UserApiTest extends AbstractApiTest {
                                 secureRequestHeaders,
                                 responseHeaders,
                                 security(getRolesFromMethod(UserApi.class, "retrieve", UUID.class))
-                        )
-                );
-    }
-
-    @Test
-    void should_update() throws Exception {
-        final var fields = new ConstrainedFields(UserUpdateDto.class);
-        final var user = UserDto.builder().id(uuid(1)).email("email@somewhere.com").build();
-        final var dto = UserUpdateDto.builder().id(uuid(1)).email("email@somewhere.com").build();
-
-        when(service.update(any(UserUpdateDto.class))).thenReturn(user);
-
-        mockMvc
-                .perform(
-                        put("/api/users/{id}", uuid(1))
-                                .apiVersion("1.0")
-                                .header(HttpHeaders.AUTHORIZATION, "Bearer token")
-                                .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(dto))
-                )
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("id", is(notNullValue())))
-                .andDo(print())
-                .andDo(
-                        document(
-                                "user-update",
-                                preprocessRequest(prettyPrint()),
-                                preprocessResponse(prettyPrint(), modifyHeaders().removeMatching(HttpHeaders.CONTENT_LENGTH)),
-                                pathParameters(
-                                        parameterWithName("id").description("The id of the user")
-                                ),
-                                requestFields(
-                                        fields.withPath("id").description("The id of the user"),
-                                        fields.withPath("email").description("The email of the user")
-                                ),
-                                responseFields,
-                                links,
-                                secureRequestHeaders,
-                                responseHeaders,
-                                security(getRolesFromMethod(UserApi.class, "update", UUID.class, UserUpdateDto.class))
-                        )
-                );
-    }
-
-    @Test
-    void should_partial_update() throws Exception {
-        final var fields = new ConstrainedFields(UserUpdateDto.class);
-        final var user = UserDto.builder().id(uuid(1)).email("email@somewhere.com").build();
-        final var dto = UserUpdateDto.builder().id(uuid(1)).email("email@somewhere.com").build();
-
-        when(service.partialUpdate(any(UserUpdateDto.class))).thenReturn(user);
-
-        mockMvc
-                .perform(
-                        patch("/api/users/{id}", uuid(1))
-                                .apiVersion("1.0")
-                                .header(HttpHeaders.AUTHORIZATION, "Bearer token")
-                                .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(dto))
-                )
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("id", is(notNullValue())))
-                .andDo(print())
-                .andDo(
-                        document(
-                                "user-update-partial",
-                                preprocessRequest(prettyPrint()),
-                                preprocessResponse(prettyPrint(), modifyHeaders().removeMatching(HttpHeaders.CONTENT_LENGTH)),
-                                pathParameters(
-                                        parameterWithName("id").description("The id of the user")
-                                ),
-                                requestFields(
-                                        fields.withPath("id").description("The id of the user"),
-                                        fields.withPath("email").description("The email of the user").optional()
-                                ),
-                                responseFields,
-                                links,
-                                secureRequestHeaders,
-                                responseHeaders,
-                                security(getRolesFromMethod(UserApi.class, "partialUpdate", UUID.class, UserUpdateDto.class))
-                        )
-                );
-    }
-
-    @Test
-    void should_delete() throws Exception {
-        final var user = UserDto.builder().id(uuid(1)).email("email@somewhere.com").build();
-
-        when(service.findById(any(UUID.class))).thenReturn(user);
-        doNothing().when(service).deleteById(any(UUID.class));
-
-        mockMvc
-                .perform(
-                        delete("/api/users/{id}", uuid(1))
-                                .apiVersion("1.0")
-                                .header(HttpHeaders.AUTHORIZATION, "Bearer token")
-                                .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
-                )
-                .andExpect(status().isNoContent())
-                .andDo(print())
-                .andDo(
-                        document(
-                                "user-delete",
-                                preprocessRequest(prettyPrint()),
-                                preprocessResponse(prettyPrint(), modifyHeaders().removeMatching(HttpHeaders.CONTENT_LENGTH)),
-                                pathParameters(
-                                        parameterWithName("id").description("The id of the user")
-                                ),
-                                secureRequestHeaders,
-                                security(getRolesFromMethod(UserApi.class, "delete", UUID.class))
                         )
                 );
     }
@@ -425,179 +238,6 @@ class UserApiTest extends AbstractApiTest {
                                 secureRequestHeaders,
                                 responseHeaders,
                                 security(getRolesFromMethod(UserApi.class, "retrieveAuthorities", UUID.class))
-                        )
-                );
-    }
-
-    @Test
-    void should_add_authority() throws Exception {
-        mockMvc
-                .perform(
-                        put("/api/users/{userId}/authorities/{id}", uuid(1), "ROLE_USER")
-                                .apiVersion("1.0")
-                                .header(HttpHeaders.AUTHORIZATION, "Bearer token")
-                                .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
-                )
-                .andExpect(status().isNoContent())
-                .andDo(print())
-                .andDo(
-                        document(
-                                "user-authority-add",
-                                preprocessRequest(prettyPrint()),
-                                preprocessResponse(prettyPrint(), modifyHeaders().removeMatching(HttpHeaders.CONTENT_LENGTH)),
-                                pathParameters(
-                                        parameterWithName("userId").description("The id of the user"),
-                                        parameterWithName("id").description("The id of the authority")
-                                ),
-                                secureRequestHeaders,
-                                security(getRolesFromMethod(UserApi.class, "addAuthority", UUID.class, String.class))
-                        )
-                );
-    }
-
-    @Test
-    void should_add_authorities() throws Exception {
-        mockMvc
-                .perform(
-                        put("/api/users/{userId}/authorities", uuid(1))
-                                .queryParam("ids", "ROLE_USER", "ROLE_EDITOR")
-                                .apiVersion("1.0")
-                                .header(HttpHeaders.AUTHORIZATION, "Bearer token")
-                                .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
-                )
-                .andExpect(status().isNoContent())
-                .andDo(print())
-                .andDo(
-                        document(
-                                "user-authority-add-multiple",
-                                preprocessRequest(prettyPrint()),
-                                preprocessResponse(prettyPrint(), modifyHeaders().removeMatching(HttpHeaders.CONTENT_LENGTH)),
-                                pathParameters(
-                                        parameterWithName("userId").description("The id of the user")
-                                ),
-                                queryParameters(
-                                        parameterWithName("ids").description("The ids of the authorities")
-                                ),
-                                secureRequestHeaders,
-                                security(getRolesFromMethod(UserApi.class, "addAuthorities", UUID.class, List.class))
-                        )
-                );
-    }
-
-    @Test
-    void should_remove_authority() throws Exception {
-        mockMvc
-                .perform(
-                        delete("/api/users/{userId}/authorities/{id}", uuid(1), "ROLE_USER")
-                                .apiVersion("1.0")
-                                .header(HttpHeaders.AUTHORIZATION, "Bearer token")
-                                .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
-                )
-                .andExpect(status().isNoContent())
-                .andDo(print())
-                .andDo(
-                        document(
-                                "user-authority-remove",
-                                preprocessRequest(prettyPrint()),
-                                preprocessResponse(prettyPrint(), modifyHeaders().removeMatching(HttpHeaders.CONTENT_LENGTH)),
-                                pathParameters(
-                                        parameterWithName("userId").description("The id of the user"),
-                                        parameterWithName("id").description("The id of the authority")
-                                ),
-                                secureRequestHeaders,
-                                security(getRolesFromMethod(UserApi.class, "removeAuthority", UUID.class, String.class))
-                        )
-                );
-    }
-
-    @Test
-    void should_remove_authorities() throws Exception {
-        mockMvc
-                .perform(
-                        delete("/api/users/{userId}/authorities", uuid(1))
-                                .queryParam("ids", "ROLE_USER", "ROLE_EDITOR")
-                                .apiVersion("1.0")
-                                .header(HttpHeaders.AUTHORIZATION, "Bearer token")
-                                .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
-                )
-                .andExpect(status().isNoContent())
-                .andDo(print())
-                .andDo(
-                        document(
-                                "user-authority-remove-multiple",
-                                preprocessRequest(prettyPrint()),
-                                preprocessResponse(prettyPrint(), modifyHeaders().removeMatching(HttpHeaders.CONTENT_LENGTH)),
-                                pathParameters(
-                                        parameterWithName("userId").description("The id of the user")
-                                ),
-                                queryParameters(
-                                        parameterWithName("ids").description("The ids of the authorities")
-                                ),
-                                secureRequestHeaders,
-                                security(getRolesFromMethod(UserApi.class, "removeAuthorities", UUID.class, List.class))
-                        )
-                );
-    }
-
-    @Test
-    void should_get_state() throws Exception {
-        when(service.getStateByUser(any(UUID.class))).thenReturn(StateDto.builder().id("PENDING").build());
-
-        mockMvc
-                .perform(
-                        get("/api/users/{userId}/state", uuid(1))
-                                .apiVersion("1.0")
-                                .header(HttpHeaders.AUTHORIZATION, "Bearer token")
-                                .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
-                )
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("id", is(notNullValue())))
-                .andDo(print())
-                .andDo(
-                        document(
-                                "user-state-get",
-                                preprocessRequest(prettyPrint()),
-                                preprocessResponse(prettyPrint(), modifyHeaders().removeMatching(HttpHeaders.CONTENT_LENGTH)),
-                                pathParameters(
-                                        parameterWithName("userId").description("The id of the user")
-                                ),
-                                responseFields(
-                                        fieldWithPath("id").description("The id of the state"),
-                                        fieldWithPath("label").description("The label of the state"),
-                                        fieldWithPath("createdBy").description("Who created the state"),
-                                        fieldWithPath("createdAt").description("When was the state created"),
-                                        fieldWithPath("lastModifiedBy").description("Who last modified the state"),
-                                        fieldWithPath("lastModifiedAt").description("When was the state last modified")
-                                ),
-                                secureRequestHeaders,
-                                responseHeaders,
-                                security(getRolesFromMethod(UserApi.class, "retrieveState", UUID.class))
-                        )
-                );
-    }
-
-    @Test
-    void should_set_state() throws Exception {
-        mockMvc
-                .perform(
-                        put("/api/users/{userId}/state/{id}", uuid(1), "PENDING")
-                                .apiVersion("1.0")
-                                .header(HttpHeaders.AUTHORIZATION, "Bearer token")
-                                .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
-                )
-                .andExpect(status().isNoContent())
-                .andDo(print())
-                .andDo(
-                        document(
-                                "user-state-update",
-                                preprocessRequest(prettyPrint()),
-                                preprocessResponse(prettyPrint(), modifyHeaders().removeMatching(HttpHeaders.CONTENT_LENGTH)),
-                                pathParameters(
-                                        parameterWithName("userId").description("The id of the user"),
-                                        parameterWithName("id").description("The id of the state")
-                                ),
-                                secureRequestHeaders,
-                                security(getRolesFromMethod(UserApi.class, "setState", UUID.class, String.class))
                         )
                 );
     }

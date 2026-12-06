@@ -13,14 +13,6 @@ query userPaged ($first: Int = 10, $filter: String = "") {
                     lastModifiedBy
                     lastModifiedAt
                 }
-                state {
-                    id
-                    label
-                    createdBy
-                    createdAt
-                    lastModifiedBy
-                    lastModifiedAt
-                }
                 spexare {
                     id
                 }
