@@ -52,12 +52,13 @@ import java.util.regex.Pattern;
 public class FileUtil {
 
     public static final String IMAGE_SVG_VALUE = "image/svg+xml";
+    public static final String IMAGE_WEBP_VALUE = "image/webp";
     /**
      * For a stored image served as is: an SVG opened on its own runs no script and loads nothing.
      */
     public static final String IMAGE_CONTENT_SECURITY_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
-    private static final Set<String> SUPPORTED_IMAGE_MIME_TYPES = Set.of("image/png", "image/jpeg", "image/gif", IMAGE_SVG_VALUE);
+    private static final Set<String> SUPPORTED_IMAGE_MIME_TYPES = Set.of("image/png", "image/jpeg", IMAGE_WEBP_VALUE, "image/gif", IMAGE_SVG_VALUE);
 
     private static final int SVG_SNIFF_BYTES = 4096;
     private static final Pattern SVG_ROOT = Pattern.compile(
@@ -85,6 +86,10 @@ public class FileUtil {
         if (isSvg(file)) {
             return IMAGE_SVG_VALUE;
         }
+        // jmimemagic does not know WebP: a RIFF container of the form WEBP
+        if (isWebp(file)) {
+            return IMAGE_WEBP_VALUE;
+        }
 
         try {
             return Optional.ofNullable(Magic.getMagicMatch(file, false))
@@ -97,7 +102,7 @@ public class FileUtil {
 
     /**
      * @param file the bytes
-     * @return the media type, PNG, JPEG, GIF or SVG
+     * @return the media type, PNG, JPEG, WebP, GIF or SVG
      * @throws nu.fgv.register.server.util.error.BadRequestException for any other type, or SVG with active content
      */
     public static String requireSupportedImageMimeType(final byte[] file) {
@@ -112,6 +117,12 @@ public class FileUtil {
         }
 
         return mimeType;
+    }
+
+    private static boolean isWebp(final byte[] file) {
+        return file.length >= 12
+                && file[0] == 'R' && file[1] == 'I' && file[2] == 'F' && file[3] == 'F'
+                && file[8] == 'W' && file[9] == 'E' && file[10] == 'B' && file[11] == 'P';
     }
 
     private static boolean isSvg(final byte[] file) {

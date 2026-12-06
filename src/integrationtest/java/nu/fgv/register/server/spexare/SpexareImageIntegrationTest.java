@@ -135,6 +135,24 @@ class SpexareImageIntegrationTest extends AbstractIntegrationTest {
         });
     }
 
+    @Test
+    void should_store_gif_and_webp_images_with_their_type() throws IOException {
+        final BufferedImage image = new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
+        final ByteArrayOutputStream gif = new ByteArrayOutputStream();
+        final byte[] webp = java.util.Base64.getDecoder().decode("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==");
+
+        ImageIO.write(image, "gif", gif);
+
+        final UUID id = createWithImage(gif.toByteArray());
+
+        runAsSystem(() -> {
+            assertThat(service.getImage(id).getSecond()).isEqualTo("image/gif");
+            service.saveImage(id, webp);
+            assertThat(service.getImage(id).getSecond()).isEqualTo("image/webp");
+            assertThat(service.getImage(id).getFirst()).isEqualTo(webp);
+        });
+    }
+
     private UUID createWithImage(final byte[] image) {
         final AtomicReference<UUID> id = new AtomicReference<>();
 

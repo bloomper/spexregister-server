@@ -29,6 +29,8 @@ import nu.fgv.register.server.util.search.PagedWithFacetsModel;
 import nu.fgv.register.server.util.search.PagedWithFacetsResourcesAssembler;
 import org.hibernate.search.engine.search.query.spi.SimpleSearchResultTotal;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -648,6 +650,24 @@ class SpexareApiTest extends AbstractApiTest {
                 );
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"image/webp", "image/gif"})
+    void should_accept_webp_and_gif_images(final String contentType) throws Exception {
+        final var spexare = SpexareDto.builder().id(uuid(1)).firstName("FirstName").lastName("LastName").build();
+
+        when(service.saveImage(any(UUID.class), any())).thenReturn(spexare);
+
+        mockMvc
+                .perform(
+                        put("/api/spexare/{spexareId}/image", uuid(1))
+                                .apiVersion("1.0")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer token")
+                                .contentType(MediaType.parseMediaType(contentType))
+                                .content(new byte[]{10, 12})
+                )
+                .andExpect(status().isNoContent());
+    }
+
     @Test
     void should_upload_image() throws Exception {
         final var image = new byte[]{10, 12};
@@ -675,7 +695,7 @@ class SpexareApiTest extends AbstractApiTest {
                                         parameterWithName("spexareId").description("The id of the spexare")
                                 ),
                                 secureRequestHeaders.and(
-                                        headerWithName(HttpHeaders.CONTENT_TYPE).description("The content type (image/png, image/jpeg and image/gif supported)")
+                                        headerWithName(HttpHeaders.CONTENT_TYPE).description("The content type (image/png, image/jpeg, image/webp, image/gif and image/svg+xml supported)")
                                 ),
                                 requestBody(),
                                 security(getRolesFromMethod(SpexareApi.class, "uploadImage", UUID.class, byte[].class))

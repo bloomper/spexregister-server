@@ -415,7 +415,7 @@ public class SpexareService {
 
     /**
      * @param id    the spexare id
-     * @param image a PNG, JPEG, GIF or SVG image
+     * @param image a PNG, JPEG, WebP, GIF or SVG image
      * @return the spexare
      */
     @RequiresAdminOrEditorOrUser
