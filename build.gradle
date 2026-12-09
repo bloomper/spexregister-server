@@ -97,7 +97,7 @@ dependencies {
     implementation 'org.apache.commons:commons-lang3:3.22.0'
     implementation 'org.apache.poi:poi:6.0.0'
     implementation 'org.apache.poi:poi-ooxml:6.0.0'
-    implementation 'com.github.librepdf:openpdf:3.0.6'
+    implementation 'com.github.librepdf:openpdf:4.0.0'
     implementation 'org.flywaydb:flyway-core'
     implementation 'org.flywaydb:flyway-mysql'
     implementation 'io.hypersistence:hypersistence-utils-hibernate-73:3.16.0'
