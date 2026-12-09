@@ -12,7 +12,7 @@ plugins {
     id 'org.sonarqube' version '7.6.0.18749'
     //id 'org.graalvm.buildtools.native' version '1.1.2'
     id 'jacoco'
-    id 'com.google.cloud.tools.jib' version '3.5.4'
+    id 'com.google.cloud.tools.jib' version '3.5.5'
 }
 
 group = 'nu.fgv.register'
@@ -114,7 +114,7 @@ dependencies {
     implementation 'net.javacrumbs.shedlock:shedlock-spring:7.12.0'
     implementation 'net.javacrumbs.shedlock:shedlock-provider-jdbc-template:7.12.0'
     implementation 'org.springframework.ai:spring-ai-starter-mcp-server-webmvc'
-    implementation 'org.springaicommunity:mcp-server-security:0.1.14'
+    implementation 'org.springaicommunity:mcp-server-security:0.1.15'
 
     annotationProcessor 'org.projectlombok:lombok'
     annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
