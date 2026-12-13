@@ -49,7 +49,7 @@ spexregister:
       client-id: fgv-spexregister
       client-secret: ip8dFYgp03sVytrrEeXgwHIgHAMtE350
   security:
-    authorized-parties: fgv-spexregister,fgv-revival-service,fgv-spexipedia-service,fgv-membership-service
+    authorized-parties: fgv-spexregister,fgv-revival-service,fgv-spexipedia-service,fgv-membership-service,fgv-spexgram-service,fgv-spexflix-service
   mcp:
     authorized-parties: fgv-spexregister-mcp,fgv-spexregister-mcp-unbound
   impex:

@@ -43,6 +43,7 @@ public class SecurityUtil {
     public static final String ROLE_REVIVAL = "ROLE_fgv-spexregister_REVIVAL";
     public static final String ROLE_SPEXIPEDIA = "ROLE_fgv-spexregister_SPEXIPEDIA";
     public static final String ROLE_NOTIFY = "ROLE_fgv-spexregister_NOTIFY";
+    public static final String ROLE_MEDIA = "ROLE_fgv-spexregister_MEDIA";
     public static final List<String> ROLES = List.of(ROLE_ADMIN, ROLE_EDITOR, ROLE_USER);
 
     private SecurityUtil() {

@@ -52,12 +52,15 @@ Spexregister Server uses the following roles:
 |EDITOR|ROLE_EDITOR|User with selected administrative privileges
 |ADMIN|ROLE_ADMIN|User with full administrative privileges
 |REVIVAL|ROLE_REVIVAL|Nyuppsättning's service account only
+|MEDIA|ROLE_MEDIA|Spexgram's and Spexflix's service accounts only
 
 |===
 
 REVIVAL reads spex, tasks, task categories and tags, and every spexare, published or not, with their addresses, consents and activities, but only the birth date of the personal identity number and never their memberships or user account.
 It creates spexare, addresses, consents, memberships, activities, spex and task activities, actors and taggings, and updates addresses and consents.
 It deletes nothing.
+
+MEDIA reads only which spex a user's spexare was active in (`mediaUserSpex`, the user being their Keycloak subject), for albums and videos shown to those active in the spex; nothing else about the spexare.
 
 [[acting_person]]
 === Acting person

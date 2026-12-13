@@ -45,6 +45,7 @@ public record Caller(Set<String> roles, @Nullable String subject) {
     public static final String REVIVAL = "REVIVAL";
     public static final String SPEXIPEDIA = "SPEXIPEDIA";
     public static final String NOTIFY = "NOTIFY";
+    public static final String MEDIA = "MEDIA";
     private static final String ROLE_PREFIX = "ROLE_fgv-spexregister_";
     private static final Caller NOBODY = new Caller(Set.of(), null);
 

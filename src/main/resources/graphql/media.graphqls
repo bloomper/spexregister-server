@@ -1,0 +1,10 @@
+# The MEDIA role: Spexgram's and Spexflix's service accounts ask which spex a user was active in, to show albums and
+# videos only to those active in their spex. Nothing else about the spexare is answered.
+
+extend type Query {
+    """
+    MEDIA. The spex (each a spex or a revival on its own) the spexare linked to the user has a spex activity in,
+    published or not; empty when the user is unknown or not linked to a spexare. userId is the Keycloak subject.
+    """
+    mediaUserSpex(userId: ID!): [ID!]!
+}
