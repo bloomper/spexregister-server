@@ -217,15 +217,57 @@ class SyncIntegrationTest extends AbstractIntegrationTest {
                 .errors().satisfy(errors -> assertThat(errors).isNotEmpty());
     }
 
+    @Test
+    void should_give_media_only_the_spex_a_users_spexare_was_active_in() {
+        final UUID original = fixtures.spex("1984", "Lasse-Maja", null);
+        final UUID revival = fixtures.revival(original, "2013", "Lasse-Maja");
+        final UUID other = fixtures.spex("1990", "Napoleon", null);
+        final long hanna = spexare("Hanna", null, false);
+
+        activity(hanna, revival);
+        activity(hanna, revival);
+        activity(spexare("Ivar", null, true), other);
+        jdbcClient.sql("""
+                        INSERT INTO user (uuid, external_id, spexare_id, created_by, created_at, version)
+                        VALUES (UUID(), 'media-test-subject', :s, 'test', NOW(), 0)""")
+                .param("s", hanna).update();
+
+        final String query = "query($id: ID!) { mediaUserSpex(userId: $id) }";
+
+        try {
+            final String token = serviceToken("fgv-spexgram-service");
+
+            graphQl(token).document(query).variable("id", "media-test-subject").execute().errors().verify()
+                    .path("mediaUserSpex").entityList(String.class).containsExactly(revival.toString());
+            graphQl(token).document(query).variable("id", "nobody").execute().errors().verify()
+                    .path("mediaUserSpex").entityList(String.class).hasSize(0);
+            graphQl(serviceToken("fgv-spexflix-service")).document(query).variable("id", "media-test-subject").execute().errors().verify()
+                    .path("mediaUserSpex").entityList(String.class).containsExactly(revival.toString());
+            graphQl(spexipediaToken()).document(query).variable("id", "media-test-subject").execute()
+                    .errors().satisfy(errors -> assertThat(errors).isNotEmpty());
+            graphQl(obtainAdminAccessToken()).document(query).variable("id", "media-test-subject").execute()
+                    .errors().satisfy(errors -> assertThat(errors).isNotEmpty());
+        } finally {
+            jdbcClient.sql("DELETE FROM user WHERE external_id = 'media-test-subject'").update();
+        }
+    }
+
     /**
      * fgv-spexipedia-service's token, by client credentials; its secret is in the imported test realm.
      */
     private String spexipediaToken() {
+        return serviceToken("fgv-spexipedia-service");
+    }
+
+    /**
+     * A service account's token, by client credentials; its secret is in the imported test realm.
+     */
+    private String serviceToken(final String clientId) {
         final MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
 
         form.add("grant_type", "client_credentials");
-        form.add("client_id", "fgv-spexipedia-service");
-        form.add("client_secret", secret("fgv-spexipedia-service"));
+        form.add("client_id", clientId);
+        form.add("client_secret", secret(clientId));
 
         @SuppressWarnings("unchecked") final Map<String, Object> response = WebClient.builder().build()
                 .post()
