@@ -16,6 +16,9 @@
 
 package nu.fgv.register.server.media;
 
+import nu.fgv.register.server.spexare.PublishedSpexare;
+import nu.fgv.register.server.spexare.PublishedSpexare.Spexare;
+import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -30,7 +33,11 @@ import java.util.UUID;
  * The {@code MEDIA} role: Spexgram and Spexflix show some albums and videos only to those who were active in their spex,
  * and ask here which spex a logged-in user was active in. The user is their Keycloak subject; the answer is the spex
  * (each a spex or a revival, never its original or revivals besides) the spexare linked to the user has a spex activity
- * in, published or not. Nothing else about the spexare is answered.
+ * in, published or not. Nothing else about that spexare is answered.
+ *
+ * <p>Spexflix and Spexify also credit spexare on videos and tracks by id: their editors pick them by name here, and
+ * their members, all logged in, see the names. Only published spexare are answered, with their nickname and name, as
+ * Spexipedia's members see them.</p>
  *
  * @author Anders Jacobsson
  * @since 2.0
@@ -40,9 +47,11 @@ import java.util.UUID;
 public class MediaGraphqlApi {
 
     private final JdbcClient jdbc;
+    private final PublishedSpexare publishedSpexare;
 
-    public MediaGraphqlApi(final JdbcClient jdbc) {
+    public MediaGraphqlApi(final JdbcClient jdbc, final PublishedSpexare publishedSpexare) {
         this.jdbc = jdbc;
+        this.publishedSpexare = publishedSpexare;
     }
 
     /**
@@ -65,5 +74,23 @@ public class MediaGraphqlApi {
                 .param("userId", userId)
                 .query((rs, _) -> UUID.fromString(rs.getString(1)))
                 .list();
+    }
+
+    /**
+     * Published spexare among the ids, with their names.
+     */
+    @QueryMapping
+    @Transactional(readOnly = true)
+    public List<Spexare> mediaSpexare(@Argument final List<UUID> ids) {
+        return publishedSpexare.byIds(ids, true);
+    }
+
+    /**
+     * Published spexare whose name or nickname contains every word, for picking credits.
+     */
+    @QueryMapping
+    @Transactional(readOnly = true)
+    public List<Spexare> mediaSpexareSearch(@Argument final String q, @Argument final @Nullable Integer first) {
+        return publishedSpexare.search(q, first);
     }
 }

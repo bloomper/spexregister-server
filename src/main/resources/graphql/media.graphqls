@@ -1,5 +1,6 @@
-# The MEDIA role: Spexgram's and Spexflix's service accounts ask which spex a user was active in, to show albums and
-# videos only to those active in their spex. Nothing else about the spexare is answered.
+# The MEDIA role: Spexgram's, Spexflix's and Spexify's service accounts. Spexgram and Spexflix ask which spex a user was
+# active in, to show albums and videos only to those active in their spex; Spexflix and Spexify read published spexare
+# to credit them on videos and tracks. Nothing else about a spexare is answered.
 
 extend type Query {
     """
@@ -7,4 +8,20 @@ extend type Query {
     published or not; empty when the user is unknown or not linked to a spexare. userId is the Keycloak subject.
     """
     mediaUserSpex(userId: ID!): [ID!]!
+    "MEDIA. Published spexare among the ids, with their names."
+    mediaSpexare(ids: [ID!]!): [MediaSpexare!]!
+    "MEDIA. Published spexare whose name or nickname contains every word, for picking credits."
+    mediaSpexareSearch(q: String!, first: Int = 25): [MediaSpexare!]!
+}
+
+"A published spexare, as Spexflix and Spexify credit them."
+type MediaSpexare {
+    id: ID!
+    nickname: String
+    "Given names and surname."
+    name: String
+    "Given names (first and middle)."
+    firstName: String
+    "Surname."
+    lastName: String
 }

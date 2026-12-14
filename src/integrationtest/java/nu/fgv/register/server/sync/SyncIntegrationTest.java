@@ -252,6 +252,37 @@ class SyncIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
+    @Test
+    void should_give_spexflix_and_spexify_published_spexare_with_names_for_credits() {
+        spexare("Kalle", "Kulan", true);
+        spexare("Lisa", null, false);
+
+        final String search = "query($q: String!) { mediaSpexareSearch(q: $q) { id nickname name firstName lastName } }";
+        final String byIds = "query($ids: [ID!]!) { mediaSpexare(ids: $ids) { id nickname name } }";
+
+        for (final String client : List.of("fgv-spexflix-service", "fgv-spexify-service")) {
+            final String token = serviceToken(client);
+            final List<String> ids = graphQl(token).document(search).variable("q", "kulan testsson").execute().errors().verify()
+                    .path("mediaSpexareSearch[*].nickname").entityList(String.class).containsExactly("Kulan")
+                    .path("mediaSpexareSearch[0].name").entity(String.class).isEqualTo("Kalle Testsson")
+                    .path("mediaSpexareSearch[0].firstName").entity(String.class).isEqualTo("Kalle")
+                    .path("mediaSpexareSearch[0].lastName").entity(String.class).isEqualTo("Testsson")
+                    .path("mediaSpexareSearch[*].id").entityList(String.class).get();
+
+            graphQl(token).document(search).variable("q", "lisa").execute().errors().verify()
+                    .path("mediaSpexareSearch").entityList(Object.class).hasSize(0);
+            graphQl(token).document(byIds).variable("ids", ids).execute().errors().verify()
+                    .path("mediaSpexare[0].name").entity(String.class).isEqualTo("Kalle Testsson");
+        }
+
+        final String unpublished = jdbcClient.sql("SELECT uuid FROM spexare WHERE first_name = 'Lisa'").query(String.class).single();
+
+        graphQl(serviceToken("fgv-spexify-service")).document(byIds).variable("ids", List.of(unpublished)).execute().errors().verify()
+                .path("mediaSpexare").entityList(Object.class).hasSize(0);
+        graphQl(spexipediaToken()).document(search).variable("q", "kulan").execute()
+                .errors().satisfy(errors -> assertThat(errors).isNotEmpty());
+    }
+
     /**
      * fgv-spexipedia-service's token, by client credentials; its secret is in the imported test realm.
      */
