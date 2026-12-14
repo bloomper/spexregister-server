@@ -1067,6 +1067,9 @@
         "default-roles-fgv"
       ],
       "clientRoles": {
+        "fgv-spexregister": [
+          "MEDIA"
+        ],
         "realm-management": [
           "view-users",
           "view-clients"
@@ -1519,6 +1522,12 @@
       },
       {
         "client": "fgv-spexflix-service",
+        "roles": [
+          "MEDIA"
+        ]
+      },
+      {
+        "client": "fgv-spexify-service",
         "roles": [
           "MEDIA"
         ]

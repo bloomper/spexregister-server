@@ -15,7 +15,8 @@
  */
 
 /**
- * What Spexgram's and Spexflix's service accounts may ask (role {@code MEDIA}): the spex a user was active in.
+ * What Spexgram's, Spexflix's and Spexify's service accounts may ask (role {@code MEDIA}): the spex a user was active
+ * in, and published spexare to credit on videos and tracks.
  */
 @NullMarked
 package nu.fgv.register.server.media;
