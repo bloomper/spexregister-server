@@ -12,7 +12,7 @@ plugins {
     id 'org.sonarqube' version '7.6.0.18749'
     //id 'org.graalvm.buildtools.native' version '1.1.2'
     id 'jacoco'
-    id 'com.google.cloud.tools.jib' version '3.5.5'
+    id 'com.google.cloud.tools.jib' version '3.5.6'
 }
 
 group = 'nu.fgv.register'
@@ -162,7 +162,7 @@ dependencies {
 dependencyManagement {
     imports {
         mavenBom 'org.testcontainers:testcontainers-bom:2.0.5'
-        mavenBom 'org.hibernate.search:hibernate-search-bom:8.4.1.Final'
+        mavenBom 'org.hibernate.search:hibernate-search-bom:8.4.2.Final'
         mavenBom "org.springframework.ai:spring-ai-bom:${springAiVersion}"
     }
 }
