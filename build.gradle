@@ -159,6 +159,12 @@ dependencies {
     }
 }
 
+tasks.named('compileJava') {
+    // From 1.7 MapStruct reads JSpecify's annotations and leaves out the null checks that they say are not needed. Our mappers
+    // are called with null, e.g. for an activity without a spex, so it generates them as before
+    options.compilerArgs.add('-Amapstruct.disableJSpecify=true')
+}
+
 dependencyManagement {
     imports {
         mavenBom 'org.testcontainers:testcontainers-bom:2.0.5'
