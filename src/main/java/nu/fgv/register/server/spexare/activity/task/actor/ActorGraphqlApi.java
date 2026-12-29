@@ -22,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nu.fgv.register.server.spexare.activity.task.TaskActivityDto;
 import nu.fgv.register.server.util.graphql.CountedWindow;
+import nu.fgv.register.server.util.security.RequiresAdminOrEditor;
 import nu.fgv.register.server.util.security.RequiresAdminOrEditorOrUser;
 import nu.fgv.register.server.util.security.RequiresAdminOrEditorOrUserOrRevival;
 import org.springframework.data.domain.Sort;
@@ -143,6 +144,12 @@ public class ActorGraphqlApi {
             }
         });
         return result;
+    }
+
+    @QueryMapping("actorUnlinkedPaged")
+    @RequiresAdminOrEditor
+    public CountedWindow<UnlinkedActorDto> unlinked(final ScrollSubrange subrange, final Optional<Sort> sort) {
+        return characterService.findUnlinked(extractScrollRequest(subrange), sort.orElse(Sort.unsorted()));
     }
 
     @QueryMapping("spexCharacters")

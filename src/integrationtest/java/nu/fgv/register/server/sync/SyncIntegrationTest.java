@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.keycloak.admin.client.Keycloak;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.http.HttpHeaders;
@@ -34,6 +35,18 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Spexipedia reads people with (spexregister-spec, docs/base-data-and-memberships.md, sections 2, 3, 4 and 6).
  */
 class SyncIntegrationTest extends AbstractIntegrationTest {
+
+    private static final String UNLINKED = """
+            query($first: Int, $after: String, $sort: [String]) {
+                actorUnlinkedPaged(first: $first, after: $after, sort: $sort) {
+                    totalCount
+                    pageInfo { hasNextPage endCursor }
+                    edges { node {
+                        id role activityId taskActivityId
+                        vocal { id } spexare { id firstName } spex { id year title } task { name }
+                    } }
+                }
+            }""";
 
     private final SyncService sync;
     private final ActorCharacterService actorCharacterService;
@@ -166,6 +179,79 @@ class SyncIntegrationTest extends AbstractIntegrationTest {
         assertThat(jdbcClient.sql("SELECT character_id FROM actor WHERE id = :a").param("a", inRevival).query(Long.class).single())
                 .isEqualTo(key("spex_character", character));
         assertThat(jdbcClient.sql("SELECT character_id FROM actor WHERE id = :a").param("a", unknown).query(Long.class).optional()).isEmpty();
+    }
+
+    /**
+     * The actors are written past Envers, which cannot audit a change to one it has no earlier revision of.
+     */
+    private void baselineRevisionOfActors() {
+        jdbcClient.sql("INSERT INTO revinfo (modified_at, modified_by) VALUES (0, 'test')").update();
+        jdbcClient.sql("""
+                INSERT INTO actor_audit (id, uuid, role, vocal_id, task_activity_id, character_id, rev, revtype)
+                SELECT id, uuid, role, vocal_id, task_activity_id, character_id, (SELECT MAX(id) FROM revinfo), 0 FROM actor""").update();
+    }
+
+    @Test
+    void should_list_the_actors_that_could_not_be_linked_until_an_editor_picks_their_character() {
+        final UUID original = fixtures.spex("1984", "Lasse-Maja", null);
+        final UUID revival = fixtures.revival(original, "2013", "Lasse-Maja");
+        final UUID actorTask = fixtures.task("Skådespelare", fixtures.taskCategory("Ensemble", true));
+        final UUID character = fixtures.character(original, "Lasse-Maja", 1);
+
+        fixtures.character(original, "Länsman", 2);
+        fixtures.character(revival, "Lansman", 1);
+        actor(activity(spexare("Erik", null, true), revival), actorTask, "Lasse-Maja");
+        actor(activity(spexare("Fia", null, false), original), actorTask, "Turisten");
+        actor(activity(spexare("Gun", null, true), original), actorTask, "");
+        actor(activity(spexare("Hans", null, true), revival), actorTask, "Länsman");
+        actorCharacterService.linkByRole();
+        baselineRevisionOfActors();
+
+        final var firstPage = graphQl(obtainEditorAccessToken()).document(UNLINKED).variable("first", 1).execute().errors().verify();
+
+        firstPage.path("actorUnlinkedPaged.totalCount").entity(Integer.class).isEqualTo(2)
+                .path("actorUnlinkedPaged.pageInfo.hasNextPage").entity(Boolean.class).isEqualTo(true)
+                .path("actorUnlinkedPaged.edges[*].node.role").entityList(String.class).containsExactly("Turisten")
+                .path("actorUnlinkedPaged.edges[0].node.spexare.firstName").entity(String.class).isEqualTo("Fia")
+                .path("actorUnlinkedPaged.edges[0].node.spex.id").entity(String.class).isEqualTo(original.toString())
+                .path("actorUnlinkedPaged.edges[0].node.spex.title").entity(String.class).isEqualTo("Lasse-Maja")
+                .path("actorUnlinkedPaged.edges[0].node.task.name").entity(String.class).isEqualTo("Skådespelare");
+        graphQl(obtainEditorAccessToken()).document(UNLINKED).variable("first", 1)
+                .variable("after", firstPage.path("actorUnlinkedPaged.pageInfo.endCursor").entity(String.class).get())
+                .execute().errors().verify()
+                .path("actorUnlinkedPaged.pageInfo.hasNextPage").entity(Boolean.class).isEqualTo(false)
+                .path("actorUnlinkedPaged.edges[*].node.role").entityList(String.class).containsExactly("Länsman");
+
+        final Map<String, Object> actor = firstPage.path("actorUnlinkedPaged.edges[0].node")
+                .entity(new ParameterizedTypeReference<Map<String, Object>>() {
+                }).get();
+
+        graphQl(obtainEditorAccessToken())
+                .document("""
+                        mutation($spexareId: ID!, $activityId: ID!, $taskActivityId: ID!, $id: ID!, $characterId: ID) {
+                            actorUpdate(spexareId: $spexareId, activityId: $activityId, taskActivityId: $taskActivityId, vocalId: "UNKNOWN",
+                                input: {id: $id}, characterId: $characterId) { role character { id } }
+                        }""")
+                .variable("spexareId", ((Map<?, ?>) actor.get("spexare")).get("id"))
+                .variable("activityId", actor.get("activityId"))
+                .variable("taskActivityId", actor.get("taskActivityId"))
+                .variable("id", actor.get("id"))
+                .variable("characterId", character)
+                .execute().errors().verify()
+                .path("actorUpdate.role").entity(String.class).isEqualTo("Turisten")
+                .path("actorUpdate.character.id").entity(String.class).isEqualTo(character.toString());
+        graphQl(obtainAdminAccessToken()).document(UNLINKED).variable("first", 10).variable("sort", List.of("taskActivity.activity.spexare.lastName"))
+                .execute().errors().verify()
+                .path("actorUnlinkedPaged.edges[*].node.role").entityList(String.class).containsExactly("Länsman");
+    }
+
+    @Test
+    void should_give_the_list_of_unlinked_actors_to_editors_only() {
+        for (final String token : List.of(obtainUserAccessToken(), spexipediaToken())) {
+            graphQl(token).document(UNLINKED).variable("first", 10).execute()
+                    .errors().satisfy(errors -> assertThat(errors)
+                            .anyMatch(error -> "FORBIDDEN".equals(String.valueOf(error.getExtensions().get("classification")))));
+        }
     }
 
     @Test

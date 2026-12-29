@@ -17,7 +17,9 @@
 package nu.fgv.register.server.spexare.activity.task.actor;
 
 import lombok.Getter;
+import nu.fgv.register.server.spexare.activity.Activity_;
 import nu.fgv.register.server.spexare.activity.task.TaskActivity;
+import nu.fgv.register.server.spexare.activity.task.TaskActivity_;
 import nu.fgv.register.server.util.filter.BaseSpecification;
 import nu.fgv.register.server.util.filter.FilterCriteria;
 import org.springframework.data.jpa.domain.Specification;
@@ -48,6 +50,21 @@ public class ActorSpecification extends BaseSpecification<Actor> {
 
     public static Specification<Actor> hasTaskActivity(final TaskActivity taskActivity) {
         return (root, query, criteriaBuilder) -> criteriaBuilder.equal(root.get(Actor_.taskActivity), taskActivity);
+    }
+
+    /**
+     * Actors in a spex with a free-text role and no character: those {@link ActorCharacterService#linkByRole} tried and
+     * could not link.
+     */
+    public static Specification<Actor> isUnlinked() {
+        return (root, _, criteriaBuilder) -> {
+            root.join(Actor_.taskActivity).join(TaskActivity_.activity).join(Activity_.spexActivity);
+
+            return criteriaBuilder.and(
+                    criteriaBuilder.isNull(root.get(Actor_.character)),
+                    criteriaBuilder.isNotNull(root.get(Actor_.role)),
+                    criteriaBuilder.notEqual(root.get(Actor_.role), ""));
+        };
     }
 
 }
