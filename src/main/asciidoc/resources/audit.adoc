@@ -6,6 +6,10 @@ Spex, spex details, spex categories, tasks and task categories are base data kep
 Their changes are still recorded here, so a spexare's history shows what their activities pointed at, but they have no history of their own: asking for their revisions, or restoring them, is a bad request.
 The revision feed leaves out revisions that changed nothing else, and cannot be narrowed to one of these types.
 
+History also holds what a record no longer says, such as a removed address or an old image, so reading a record does not give its history.
+``ADMIN`` and ``EDITOR`` read the revisions of every record, with their old images, and ``USER`` only those of their own spexare and what belongs to it, not of their partner's; anyone else is refused.
+The history of a removed record, the revision feed, everything a revision changed and restoring are for ``ADMIN``.
+
 [[revisions_get]]
 == Get revisions for an entity
 

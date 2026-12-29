@@ -1,13 +1,14 @@
 extend type Query {
     """
-    ADMIN, EDITOR or USER who may read the entity. Its revisions, newest first. Not for base data (see AuditedType).
+    ADMIN or EDITOR, or USER for their own spexare and what belongs to it. The entity's revisions, newest first. Not for
+    base data (see AuditedType).
     """
     revisions(type: AuditedType!, id: ID!): [Revision]
-    "ADMIN, EDITOR or USER who may read the entity. One of its revisions, as revisions gives it. Not for base data."
+    "Who may read revisions. One of the entity's revisions, as revisions gives it. Not for base data."
     revision(type: AuditedType!, id: ID!, revision: Long!): Revision
     """
-    ADMIN, EDITOR or USER who may read the entity. The revisions of the records of relatedType that belong to it, and of
-    those that belong to them in turn, newest first; for example the activities of a spexare. Not for base data.
+    Who may read revisions of the entity. The revisions of the records of relatedType that belong to it, and of those that
+    belong to them in turn, newest first; for example the activities of a spexare. Not for base data.
     """
     relatedRevisions(type: AuditedType!, id: ID!, relatedType: AuditedType!): [Revision]
     """

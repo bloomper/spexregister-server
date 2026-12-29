@@ -68,9 +68,11 @@ import java.util.UUID;
 import java.util.function.Function;
 
 /**
- * Reads the history of audited entities, and restores an entity to a revision. Reading needs read access to the entity,
- * or to the spexare it belongs to; restoring needs administration and write access. The social security number in a
- * spexare's history is shown as the birth date to those who may not see it.
+ * Reads the history of audited entities, and restores an entity to a revision. History also holds what a record no
+ * longer says, such as a removed address or an old image, so reading it takes more than reading the entity:
+ * administrators and editors read it, and a user only that of their own spexare and what belongs to it. Restoring needs
+ * administration and write access. The social security number in a spexare's history is shown as the birth date to those
+ * who may not see it.
  *
  * @author Anders Jacobsson
  * @since 2.0
@@ -134,8 +136,9 @@ public class AuditService {
      * @param type  the entity type
      * @param rawId the entity id
      * @return the revisions
-     * @throws org.springframework.security.access.AccessDeniedException when the caller may not read the entity, or it
-     *                                                                   is gone and the caller is not an administrator
+     * @throws org.springframework.security.access.AccessDeniedException when the caller is neither an administrator or
+     *                                                                   editor nor the spexare it belongs to, or it is
+     *                                                                   gone and the caller is not an administrator
      * @throws nu.fgv.register.server.util.error.BadRequestException     when the type is base data, whose history
      *                                                                   Spexipedia keeps
      */
@@ -144,7 +147,7 @@ public class AuditService {
         final AuditedEntityDescriptor descriptor = requireOwnHistory(type);
         final Object id = parseId(descriptor, rawId);
 
-        authorizeRead(descriptor, id);
+        authorizeHistory(descriptor, id);
 
         final List<RevisionDto> revisions = toRevisionDtos(descriptor, id, triplesFor(descriptor, id)).stream()
                 .sorted(Comparator.comparing(RevisionDto::revision).reversed())
@@ -192,7 +195,7 @@ public class AuditService {
         final AuditedEntityDescriptor descriptor = requireOwnHistory(type);
         final Object id = parseId(descriptor, rawId);
 
-        authorizeRead(descriptor, id);
+        authorizeHistory(descriptor, id);
 
         final List<RevisionDto> revisions = new ArrayList<>();
 
@@ -268,7 +271,7 @@ public class AuditService {
         final AuditedEntityDescriptor descriptor = requireOwnHistory(type);
         final Object id = parseId(descriptor, rawId);
 
-        authorizeRead(descriptor, id);
+        authorizeHistory(descriptor, id);
 
         if (!differ.isBinaryProperty(descriptor.entityClass(), field)) {
             throw new BadRequestException("%s has no binary property %s".formatted(type, field));
@@ -1012,8 +1015,9 @@ public class AuditService {
         return snapshot;
     }
 
-    private void authorizeRead(final AuditedEntityDescriptor descriptor, final Object id) {
+    private void authorizeHistory(final AuditedEntityDescriptor descriptor, final Object id) {
         if (descriptor.accessRoot() == null) {
+            requireHistoryOf(null);
             return;
         }
 
@@ -1029,8 +1033,18 @@ public class AuditService {
 
         final Object root = descriptor.accessRoot().apply(current.get());
 
+        requireHistoryOf(root);
+
         if (root != null) {
             permissionService.checkReadPermission(root);
+        }
+    }
+
+    // Their partner's spexare, and one a permission grant covers, are the user's to read but not to look back in
+    private void requireHistoryOf(final @Nullable Object root) {
+        if (!SecurityUtil.isAdministratorOrEditor()
+                && !(root instanceof final Spexare spexare && SpexareSensitiveData.isOwnRecord(spexare))) {
+            throw new AccessDeniedException("Access denied");
         }
     }
 
