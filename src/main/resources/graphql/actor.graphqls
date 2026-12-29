@@ -1,6 +1,12 @@
 extend type Query {
     "Every role but MEDIA. The characters an actor of the spex may play: its own and, for a revival, its parent's."
     spexCharacters(spexId: ID!): [SpexCharacter!]!
+    """
+    ADMIN or EDITOR. The actors that could not be linked to a character after the latest sync: those with a free-text role
+    that matches no character of the activity's spex, or of its parent for a revival, or more than one. Pick the
+    character with actorUpdate, or leave the free text.
+    """
+    actorUnlinkedPaged(first: Int, after: String, last: Int, before: String, sort: [String]! = ["taskActivity.activity.spexActivity.spex.year", "role"], direction: SortDirection = ASC): UnlinkedActorConnection
 }
 
 extend type Mutation {
@@ -39,6 +45,31 @@ type ActorConnection {
 type ActorEdge {
     cursor: String!
     node: Actor!
+}
+
+"An actor without a character, with where it belongs."
+type UnlinkedActor {
+    id: ID!
+    "The free-text role."
+    role: String!
+    vocal: Type!
+    activityId: ID!
+    taskActivityId: ID!
+    spexare: Spexare!
+    "The spex or revival the actor was in."
+    spex: Spex!
+    task: Task!
+}
+
+type UnlinkedActorConnection {
+    edges: [UnlinkedActorEdge]!
+    pageInfo: PageInfo!
+    totalCount: Int!
+}
+
+type UnlinkedActorEdge {
+    cursor: String!
+    node: UnlinkedActor!
 }
 
 input ActorCreate {

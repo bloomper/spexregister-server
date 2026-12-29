@@ -27,6 +27,7 @@ import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Component;
 
 import java.security.SecureRandom;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -293,10 +294,10 @@ public class AuditDataSeeder {
         final String placeholders = placeholders(closable);
 
         var close = jdbcClient
-                .sql("UPDATE %s SET revend = ?, revend_tstmp = FROM_UNIXTIME(? / 1000), %s WHERE revend IS NULL AND rev < ? AND id IN (%s)"
+                .sql("UPDATE %s SET revend = ?, revend_tstmp = ?, %s WHERE revend IS NULL AND rev < ? AND id IN (%s)"
                         .formatted(table.auditTable(), mutation, placeholders))
                 .param(revision.id())
-                .param(revision.timestamp())
+                .param(revision.madeAt())
                 .param(revision.id());
         for (final Long id : closable) {
             close = close.param(id);
@@ -356,13 +357,13 @@ public class AuditDataSeeder {
             final Revision removed = revisions.get(revisions.indexOf(added) + 1 + rnd.nextInt(revisions.size() - revisions.indexOf(added) - 1));
 
             jdbcClient
-                    .sql("INSERT INTO address_audit (id, uuid, %s, rev, revend, revtype, revend_tstmp) SELECT ?, ?, %s, ?, ?, 0, FROM_UNIXTIME(? / 1000) FROM address WHERE id = ?"
+                    .sql("INSERT INTO address_audit (id, uuid, %s, rev, revend, revtype, revend_tstmp) SELECT ?, ?, %s, ?, ?, 0, ? FROM address WHERE id = ?"
                             .formatted(columnsWithoutId, columnsWithoutId))
                     .param(phantomId)
                     .param(phantomUuid)
                     .param(added.id())
                     .param(removed.id())
-                    .param(removed.timestamp())
+                    .param(removed.madeAt())
                     .param(source)
                     .update();
 
@@ -403,6 +404,11 @@ public class AuditDataSeeder {
     }
 
     private record Revision(long id, long timestamp) {
+
+        // Bound as a timestamp, as Envers does it, and not converted by the database, whose time zone may be another
+        private Timestamp madeAt() {
+            return new Timestamp(timestamp);
+        }
     }
 
     private record Edit(AuditedTable table,

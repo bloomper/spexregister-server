@@ -16,7 +16,7 @@ extend type Mutation {
     newsDelete(id: ID!): Void
 }
 
-"A news item for the start page."
+"A news item for the home page."
 type News {
     id: ID!
     subject: String!

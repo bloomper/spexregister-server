@@ -22,10 +22,16 @@ import nu.fgv.register.server.spex.Spex;
 import nu.fgv.register.server.spex.character.SpexCharacter;
 import nu.fgv.register.server.spex.character.SpexCharacterRepository;
 import nu.fgv.register.server.spex.SpexRepository;
+import nu.fgv.register.server.spexare.activity.Activity;
+import nu.fgv.register.server.spexare.activity.task.TaskActivity;
 import nu.fgv.register.server.sync.SyncService;
 import nu.fgv.register.server.util.error.BadRequestException;
 import nu.fgv.register.server.util.error.ResourceNotFoundException;
+import nu.fgv.register.server.util.graphql.CountedWindow;
+import nu.fgv.register.server.util.graphql.GraphqlUtil.ScrollRequest;
+import nu.fgv.register.server.util.security.RequiresAdminOrEditor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +46,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+
+import static nu.fgv.register.server.settings.TypeMapper.TYPE_MAPPER;
+import static nu.fgv.register.server.spex.SpexMapper.SPEX_MAPPER;
+import static nu.fgv.register.server.spexare.SpexareMapper.SPEXARE_MAPPER;
+import static nu.fgv.register.server.task.TaskMapper.TASK_MAPPER;
 
 /**
  * Actors' characters, from Spexipedia's characters in Spexregister's copy (spexregister-spec,
@@ -125,6 +136,29 @@ public class ActorCharacterService {
         return result;
     }
 
+    /**
+     * The actors {@link #linkByRole} could not link: those with a free-text role that matches no character of the
+     * activity's spex, or its parent, or several.
+     *
+     * @param scroll the window to read
+     * @param sort   the order
+     * @return the window with the total count
+     */
+    @RequiresAdminOrEditor
+    @Transactional(readOnly = true)
+    public CountedWindow<UnlinkedActorDto> findUnlinked(final ScrollRequest scroll, final Sort sort) {
+        return actorRepository.findBy(ActorSpecification.isUnlinked(), query -> {
+            final long total = query.count();
+
+            // Many actors share a year or a role, so the id decides between them and no page repeats another's
+            return CountedWindow.of(query
+                    .limit(scroll.limit())
+                    .sortBy(sort.and(Sort.by(Actor_.ID)))
+                    .scroll(scroll.positionFor(total))
+                    .map(ActorCharacterService::toUnlinkedDto), total);
+        });
+    }
+
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     void onSynced(final SyncService.BaseDataSyncedEvent event) {
         linkByRole();
@@ -175,6 +209,15 @@ public class ActorCharacterService {
                     .forEach(entry -> names.computeIfAbsent(entry.getKey(), _ -> new ArrayList<>()).add(entry.getValue()));
             return names;
         });
+    }
+
+    private static UnlinkedActorDto toUnlinkedDto(final Actor actor) {
+        final TaskActivity taskActivity = actor.getTaskActivity();
+        final Activity activity = taskActivity.getActivity();
+
+        return new UnlinkedActorDto(actor.getUuid(), String.valueOf(actor.getRole()), TYPE_MAPPER.toDto(actor.getVocal()),
+                activity.getUuid(), taskActivity.getUuid(), SPEXARE_MAPPER.toDto(activity.getSpexare()),
+                SPEX_MAPPER.toDto(activity.getSpexActivity().getSpex()), TASK_MAPPER.toDto(taskActivity.getTask()));
     }
 
     private static CharacterDto toDto(final SpexCharacter character) {

@@ -6,7 +6,7 @@
 :toclevels: 4
 :favicon: /favicon.ico
 
-xref:index.adoc[Back to start page]
+xref:index.adoc[Back to home page]
 
 [[prerequisites]]
 == Prerequisites
@@ -308,4 +308,4 @@ Keycloak does not allow dynamic client registration by default, so configure the
 Locally, the MCP server is available at ``https://api.register.fgv.local.nu:8443/api/mcp``.
 It can for instance be explored with the MCP Inspector (https://github.com/modelcontextprotocol/inspector).
 
-xref:index.adoc[Back to start page]
+xref:index.adoc[Back to home page]

@@ -97,7 +97,11 @@ public final class SpexareSensitiveData {
         return Arrays.stream(path.split("\\.")).anyMatch(RESTRICTED_FIELDS::contains);
     }
 
-    private static boolean isOwnRecord(final Spexare spexare) {
+    /**
+     * @param spexare the spexare
+     * @return whether it is the caller's own; not their partner's
+     */
+    public static boolean isOwnRecord(final Spexare spexare) {
         final String externalId = getCurrentUserSubClaim();
 
         return hasText(externalId) && spexare.getUser() != null && externalId.equals(spexare.getUser().getExternalId());

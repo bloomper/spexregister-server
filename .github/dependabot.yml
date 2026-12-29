@@ -21,7 +21,7 @@ updates:
           - "*"
 
   - package-ecosystem: "docker"
-    directory: "/"
+    directory: "/base"
     schedule:
       interval: "weekly"
     groups:

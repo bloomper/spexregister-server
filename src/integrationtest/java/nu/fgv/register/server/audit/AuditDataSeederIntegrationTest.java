@@ -457,6 +457,30 @@ class AuditDataSeederIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
+    /**
+     * The database may run in another time zone than the server, and its clock time need not exist in the server's: read
+     * back as the server's, 02:30 on the night to summer time is refused by the driver.
+     */
+    @Test
+    void should_end_each_revision_when_the_next_one_was_made_whatever_the_time_zone_of_the_database() {
+        final var type = persistType();
+        final var spexare = persistSpexare();
+
+        persistTag();
+        persistAddress(type, spexare);
+
+        runAsSystem(() -> seeder.seedSampleHistory(jdbcClient, EDITORS));
+
+        for (final String table : List.of("tag_audit", "spexare_audit", "address_audit")) {
+            final List<Long> offsets = jdbcClient
+                    .sql("SELECT a.revend_tstmp, r.modified_at FROM %s a JOIN revinfo r ON r.id = a.revend".formatted(table))
+                    .query((rs, _) -> rs.getTimestamp(1).getTime() - rs.getLong(2))
+                    .list();
+
+            assertThat(offsets).as(table).isNotEmpty().containsOnly(0L);
+        }
+    }
+
     @Nested
     @DisplayName("Restore against seeded history")
     class RestoreTests {

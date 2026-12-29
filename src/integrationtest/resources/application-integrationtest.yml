@@ -73,3 +73,7 @@ spexregister.membership:
   api-url: http://localhost:1
   web-url: https://membership.test
   internal-types: FGV
+
+server:
+  # On every address, the random port may be one that another program listens on at 127.0.0.1, which then gets the requests
+  address: 127.0.0.1

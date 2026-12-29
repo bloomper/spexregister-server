@@ -1,0 +1,28 @@
+# Tells GitHub which Java packages the server uses, directly and through others: it cannot read them from the Gradle files
+# itself, and without them Dependabot has nothing to compare known vulnerabilities with. Alerts are made for the default
+# branch, so it runs there only.
+name: Dependency Submission
+on:
+  push:
+    branches:
+      - develop
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  submit-dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout project sources
+        uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+      - name: Generate and submit the dependency graph
+        uses: gradle/actions/dependency-submission@v6
+        with:
+          dependency-graph: generate-and-submit
+        env:
+          # What the image runs is "runtime", and the rest (tests, documentation, the build itself) "development"
+          DEPENDENCY_GRAPH_RUNTIME_INCLUDE_CONFIGURATIONS: ^(runtimeClasspath|productionRuntimeClasspath)$
