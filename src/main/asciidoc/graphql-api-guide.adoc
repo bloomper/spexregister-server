@@ -6,7 +6,7 @@
 :toclevels: 4
 :favicon: /favicon.ico
 
-xref:index.adoc[Back to start page]
+xref:index.adoc[Back to home page]
 
 [[schema]]
 == Schema
@@ -120,4 +120,4 @@ It holds the number of elements matching the query as a whole rather than the nu
 
 As GraphQL does not have any native support for uploading/downloading files, those operations must be done via the REST API.
 
-xref:index.adoc[Back to start page]
+xref:index.adoc[Back to home page]

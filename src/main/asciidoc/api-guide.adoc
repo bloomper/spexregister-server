@@ -6,7 +6,7 @@
 :toclevels: 4
 :favicon: /favicon.ico
 
-xref:index.adoc[Back to start page]
+xref:index.adoc[Back to home page]
 
 [[http_verbs]]
 == HTTP verbs
@@ -192,4 +192,4 @@ Spex, spex categories, tasks and task categories are kept in Spexipedia; their r
 
 Click on each respective resource for more details.
 
-xref:index.adoc[Back to start page]
+xref:index.adoc[Back to home page]
