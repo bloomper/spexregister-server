@@ -1,6 +1,14 @@
 buildscript {
     dependencies {
         classpath('com.google.cloud.tools:jib-layer-filter-extension-gradle:0.3.0')
+
+        // Patched versions of what the Jib and Spring Boot plugins bring; only the build uses them, not the server
+        constraints {
+            classpath('com.fasterxml.jackson.core:jackson-core:2.21.9')
+            classpath('com.fasterxml.jackson.core:jackson-databind:2.21.9')
+            classpath('com.google.guava:guava:33.8.0-jre')
+            classpath('org.apache.commons:commons-lang3:3.22.0')
+        }
     }
 }
 
@@ -67,6 +75,8 @@ dependencies {
     developmentOnly 'org.springframework.boot:spring-boot-devtools'
 
     asciidoctorExtensions 'org.springframework.restdocs:spring-restdocs-asciidoctor'
+    // The same version as in the asciidoctorj block below; REST Docs asks for an older one, with a vulnerable JRuby
+    asciidoctorExtensions 'org.asciidoctor:asciidoctorj:3.1.0'
 
     compileOnly 'org.projectlombok:lombok'
 
@@ -235,7 +245,7 @@ jacocoTestReport {
 check.dependsOn jacocoTestReport
 
 asciidoctorj {
-    version = '3.0.0'
+    version = '3.1.0'
 }
 
 asciidoctor {
